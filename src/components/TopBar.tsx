@@ -1,0 +1,46 @@
+import { Eye, Moon, Monitor, Plus, Settings, Sun, TreePine } from 'lucide-react';
+import { useApp } from '../lib/store';
+import { IconButton } from './ui';
+import Search from './Search';
+
+export default function TopBar() {
+  const graph = useApp((s) => s.graph);
+  const readOnly = useApp((s) => s.readOnly);
+  const themeMode = useApp((s) => s.themeMode);
+  const setThemeMode = useApp((s) => s.setThemeMode);
+  const nextMode = themeMode === 'light' ? 'dark' : themeMode === 'dark' ? 'system' : 'light';
+  const openModal = useApp((s) => s.openModal);
+  const trees = useApp((s) => s.trees);
+  const loadGraph = useApp((s) => s.loadGraph);
+  const treeId = useApp((s) => s.treeId);
+
+  return (
+    <header className="safe-header relative z-30 flex shrink-0 items-center gap-2 border-b border-line bg-surface px-3 sm:gap-3 sm:px-4">
+      <div className="flex min-w-0 items-center gap-2.5">
+        <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-accent text-accent-ink sm:size-8"><TreePine className="size-5 sm:size-[18px]" /></span>
+        {/* The tree name needs the room on phones; it stays available to screen readers and in the View sheet. */}
+        <div className="min-w-0 leading-tight max-sm:sr-only">
+          {!readOnly && trees.length > 1 ? (
+            <select value={treeId ?? ''} onChange={(e) => void loadGraph(e.target.value)} aria-label="Switch tree" className="max-w-52 truncate bg-transparent font-serif text-base font-semibold focus:outline-none cursor-pointer">
+              {trees.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+            </select>
+          ) : (
+            <h1 className="max-w-[40vw] truncate font-serif text-base font-semibold sm:max-w-72">{graph?.tree.name ?? 'Family Tree'}</h1>
+          )}
+          <p className="hidden text-xs text-ink-3 sm:block">{graph ? `${graph.people.length.toLocaleString()} people · ${graph.families.length.toLocaleString()} families` : ' '}</p>
+        </div>
+      </div>
+
+      <div className="mx-auto flex w-full min-w-0 max-w-md flex-1 justify-center"><Search /></div>
+
+      <div className="flex shrink-0 items-center sm:gap-0.5">
+        {readOnly && <span className="mr-1 hidden items-center gap-1.5 rounded-full bg-surface-2 px-2.5 py-1 text-xs font-medium text-ink-2 sm:inline-flex"><Eye className="size-3.5" />Shared view</span>}
+        {!readOnly && <IconButton label="Add person" onClick={() => openModal('newPerson')}><Plus className="size-[18px]" /></IconButton>}
+        {!readOnly && <IconButton label="Settings, sharing and data" onClick={() => openModal('settings')}><Settings className="size-[18px]" /></IconButton>}
+        <IconButton label={`Theme: ${themeMode}. Switch to ${nextMode}`} onClick={() => setThemeMode(nextMode)}>
+          {themeMode === 'dark' ? <Moon className="size-[18px]" /> : themeMode === 'light' ? <Sun className="size-[18px]" /> : <Monitor className="size-[18px]" />}
+        </IconButton>
+      </div>
+    </header>
+  );
+}

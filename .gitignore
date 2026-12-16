@@ -1,0 +1,9 @@
+node_modules
+dist
+.DS_Store
+*.log
+.env
+data/*
+!data/seed
+data/seed/*
+!data/seed/Sample Family Tree.ged

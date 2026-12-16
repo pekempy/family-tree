@@ -1,0 +1,27 @@
+family.example.com {
+	@public path /share/* /api/share/* /api/health
+
+	# Share pages and their API are intentionally public. Health is also public
+	# so container and proxy health checks work without an Authentik session.
+	handle @public {
+		# Never trust identity headers supplied by a public client.
+		request_header -Remote-User
+		request_header -Remote-Email
+		reverse_proxy family-tree:3000
+	}
+
+	# Everything else, including the admin UI and its API, requires Authentik.
+	handle {
+		# Clear client-supplied values before the trusted outpost can set them.
+		request_header -Remote-User
+		request_header -Remote-Email
+		forward_auth authentik-server:9000 {
+			uri /outpost.goauthentik.io/auth/caddy
+			copy_headers {
+				X-Authentik-Username>Remote-User
+				X-Authentik-Email>Remote-Email
+			}
+		}
+		reverse_proxy family-tree:3000
+	}
+}

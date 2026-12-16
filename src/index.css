@@ -1,0 +1,132 @@
+@import 'tailwindcss';
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* Heirloom palette: parchment neutrals, walnut ink, sienna accent. All colours flow through
+   CSS variables so the canvas renderer can read the very same tokens. */
+:root {
+  --c-bg: #f4eee3;
+  --c-surface: #fcf9f2;
+  --c-surface-2: #f0e8d9;
+  --c-line: #ddd1bb;
+  --c-ink: #2a2118;
+  --c-ink-2: #6b5d4b;
+  --c-ink-3: #9a8b76;
+  --c-accent: #9a4f2f;
+  --c-accent-ink: #fffaf2;
+  --c-male: #5d7b96;
+  --c-female: #a85d70;
+  --c-unknown: #8a8470;
+  --c-edge: #b9a98f;
+  --c-focus: #c07a2c;
+  --c-danger: #b23a2e;
+  --c-ok: #4f7a49;
+  --c-shadow: 40 28 14;
+  /* Branch colours: ancestor lines use b0-b3, descendant lines b4-b9. */
+  --c-b0: #c9705c; --c-b1: #c9a04f; --c-b2: #7e9e5a; --c-b3: #4f9a86; --c-b4: #5594ad;
+  --c-b5: #6a82c4; --c-b6: #8a74bd; --c-b7: #b36da3; --c-b8: #c26d88; --c-b9: #8190a0;
+  color-scheme: light;
+}
+.dark {
+  /* Cool charcoal-slate with a restrained antique-gold accent. */
+  --c-bg: #0d1016;
+  --c-surface: #151a22;
+  --c-surface-2: #1d232d;
+  --c-line: #2a313d;
+  --c-ink: #e8ebf1;
+  --c-ink-2: #a5adbb;
+  --c-ink-3: #6f7889;
+  --c-accent: #dcb06a;
+  --c-accent-ink: #14110a;
+  --c-male: #78a8dc;
+  --c-female: #d98fa9;
+  --c-unknown: #8a93a3;
+  --c-edge: #3b4454;
+  --c-focus: #f0c277;
+  --c-danger: #f0766d;
+  --c-ok: #7fc59d;
+  --c-shadow: 0 0 0;
+  --c-b0: #d98f7f; --c-b1: #d9b573; --c-b2: #a2bf82; --c-b3: #7cc0ac; --c-b4: #7db4cc;
+  --c-b5: #94a8de; --c-b6: #af9dd9; --c-b7: #cb9dc0; --c-b8: #d795aa; --c-b9: #a5b0bc;
+  color-scheme: dark;
+}
+
+/* Typeface presets. Set on <html data-font="..."> and also on preview cards, so the same variables drive both. */
+:root, [data-font='heirloom'] {
+  --ft-serif: 'Fraunces Variable', ui-serif, 'Iowan Old Style', Georgia, serif;
+  --ft-sans: 'Inter Variable', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+}
+[data-font='classic'] {
+  --ft-serif: 'Source Serif 4 Variable', ui-serif, Georgia, serif;
+  --ft-sans: 'Source Sans 3 Variable', ui-sans-serif, system-ui, sans-serif;
+}
+[data-font='modern'] {
+  --ft-serif: 'Plus Jakarta Sans Variable', ui-sans-serif, system-ui, sans-serif;
+  --ft-sans: 'Inter Variable', ui-sans-serif, system-ui, sans-serif;
+}
+[data-font='editorial'] {
+  --ft-serif: 'Playfair Display Variable', ui-serif, Georgia, serif;
+  --ft-sans: 'DM Sans Variable', ui-sans-serif, system-ui, sans-serif;
+}
+[data-font='system'] {
+  --ft-serif: ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
+  --ft-sans: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+}
+
+@theme {
+  --color-bg: var(--c-bg);
+  --color-surface: var(--c-surface);
+  --color-surface-2: var(--c-surface-2);
+  --color-line: var(--c-line);
+  --color-ink: var(--c-ink);
+  --color-ink-2: var(--c-ink-2);
+  --color-ink-3: var(--c-ink-3);
+  --color-accent: var(--c-accent);
+  --color-accent-ink: var(--c-accent-ink);
+  --color-male: var(--c-male);
+  --color-female: var(--c-female);
+  --color-danger: var(--c-danger);
+  --color-ok: var(--c-ok);
+  --shadow-card: 0 1px 2px rgb(var(--c-shadow) / 0.1), 0 10px 28px -12px rgb(var(--c-shadow) / 0.35);
+}
+
+/* `inline` keeps the var() in each utility, so a [data-font] on any ancestor (e.g. preview cards) takes effect. */
+@theme inline {
+  --font-serif: var(--ft-serif);
+  --font-sans: var(--ft-sans);
+}
+
+html, body, #root { height: 100%; height: 100dvh; }
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+body {
+  margin: 0;
+  background: var(--c-bg);
+  color: var(--c-ink);
+  font-family: var(--ft-sans);
+  -webkit-font-smoothing: antialiased;
+  overflow: hidden;
+  /* No pull-to-refresh or rubber-banding over the chart; taps respond instantly without the double-tap-zoom delay. */
+  overscroll-behavior: none;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+/* Landscape notches: keep content out of the cut-outs. */
+#root { padding-left: env(safe-area-inset-left); padding-right: env(safe-area-inset-right); }
+.safe-header { height: calc(3.5rem + env(safe-area-inset-top)); padding-top: env(safe-area-inset-top); }
+canvas { touch-action: none; -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+button, input, select, textarea { font: inherit; color: inherit; }
+/* iOS Safari zooms the page when a focused field is under 16px; phones get 16px fields. */
+@media (max-width: 639px) {
+  input:not([type='range']):not([type='checkbox']):not([type='radio']):not([type='file']), select, textarea { font-size: 16px; }
+}
+::selection { background: color-mix(in srgb, var(--c-accent) 30%, transparent); }
+* { scrollbar-width: thin; scrollbar-color: var(--c-line) transparent; }
+:focus-visible { outline: 2px solid var(--c-accent); outline-offset: 2px; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+}
+
+@keyframes fade { from { opacity: 0 } to { opacity: 1 } }
+@keyframes slide-in { from { transform: translateX(24px); opacity: 0 } to { transform: none; opacity: 1 } }
+@keyframes slide-up { from { transform: translateY(28px); opacity: 0 } to { transform: none; opacity: 1 } }

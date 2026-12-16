@@ -1,0 +1,52 @@
+services:
+  family-tree:
+    image: ghcr.io/pekempy/family-tree:latest
+    build: .
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${PORT:-3000}:${PORT:-3000}"
+    # To use a shared Caddy network instead, remove `ports` and attach this
+    # service to that external network (see the commented example below).
+    volumes:
+      - family-tree-data:/data
+      # Bind-mount alternative for the database and uploaded media:
+      # - ./data:/data
+    environment:
+      PORT: ${PORT:-3000}
+      HOST: 0.0.0.0
+      DATA_DIR: ${DATA_DIR:-/data}
+      SEED_DIR: /app/seed
+      SEED_FILE: ${SEED_FILE:-Sample Family Tree.ged}
+      SEED_TREE_NAME: ${SEED_TREE_NAME:-Sample Family Tree}
+      MAX_UPLOAD_MB: ${MAX_UPLOAD_MB:-25}
+      MAX_GEDCOM_MB: ${MAX_GEDCOM_MB:-100}
+      USER_HEADER: ${USER_HEADER:-remote-user}
+      EMAIL_HEADER: ${EMAIL_HEADER:-remote-email}
+    read_only: true
+    tmpfs:
+      - /tmp:mode=1777,size=256m
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:' + (process.env.PORT || 3000) + '/api/health').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"
+      interval: 30s
+      timeout: 5s
+      start_period: 20s
+      retries: 3
+
+volumes:
+  family-tree-data:
+
+# Example for a Caddy network already created outside this Compose project:
+# services:
+#   family-tree:
+#     networks:
+#       - caddy
+# networks:
+#   caddy:
+#     external: true
+#     name: caddy
