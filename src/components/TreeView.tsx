@@ -143,7 +143,7 @@ export default function TreeView() {
     if (r && !r.flyTo(id, { zoom: 1 })) {
       // Not part of the current chart: switch to focus view around them.
       s.setView({ mode: 'focus' });
-      s.selectPerson(id, { focus: true });
+      s.selectPerson(id, { focus: true, drawer: s.drawerOpen });
     }
   }, [flyNonce]);
 
