@@ -49,6 +49,7 @@ export const api = {
   // ------------------------------------------------------------ admin: trees, import/export
   trees: () => get<TreeSummary[]>('/api/trees'),
   renameTree: (id: string, name: string) => patch<TreeSummary>(`/api/trees/${id}`, { name }),
+  setHomePerson: (id: string, homePersonId: string | null) => patch<TreeSummary>(`/api/trees/${id}`, { homePersonId }),
   importGedcom: (treeId: string, file: File, mode: ImportMode) => {
     const fd = new FormData(); fd.append('mode', mode); fd.append('file', file);
     return post<ImportResult>(`/api/trees/${treeId}/import`, fd);

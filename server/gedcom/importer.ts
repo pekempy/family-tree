@@ -816,6 +816,9 @@ export function importGedcom(
       }
       result.peopleRemoved = oldPeople.filter((person) => !person.xref || !parsed.people.some((next) => next.xref === person.xref)).length;
       result.familiesRemoved = oldFamilies.length;
+      const oldHomeXref = existingTree?.homePersonId
+        ? oldPeople.find((person) => person.id === existingTree.homePersonId)?.xref ?? null
+        : null;
       handle.db.delete(schema.events).where(eq(schema.events.treeId, treeId!)).run();
       handle.db.delete(schema.citations).where(eq(schema.citations.treeId, treeId!)).run();
       handle.db.delete(schema.families).where(eq(schema.families.treeId, treeId!)).run();
@@ -824,6 +827,7 @@ export function importGedcom(
       handle.db.update(schema.trees).set({
         name: existingName,
         sourceFile: opts.sourceFile ?? existingTree!.sourceFile,
+        homePersonId: null,
         header: jsonExtra(parsed.header),
         rawRecords: JSON.stringify(parsed.rawRecords),
         updatedAt: now,
@@ -832,6 +836,13 @@ export function importGedcom(
       result.familiesAdded = parsed.families.length;
       result.sourcesAdded = parsed.sources.length;
       insertFreshTreeData(handle, treeId!, parsed, now, warnings, mediaByXref);
+      if (oldHomeXref) {
+        const restored = handle.db.select({ id: schema.people.id }).from(schema.people)
+          .where(and(eq(schema.people.treeId, treeId!), eq(schema.people.xref, oldHomeXref))).get();
+        if (restored) {
+          handle.db.update(schema.trees).set({ homePersonId: restored.id }).where(eq(schema.trees.id, treeId!)).run();
+        }
+      }
       return;
     } else if (mode === 'merge') {
       mergeTreeData(handle, treeId!, parsed, now, result, oldPeople, oldFamilies, oldSources, oldEvents, oldChildren, oldCitations, warnings);

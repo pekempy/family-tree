@@ -15,6 +15,13 @@
       "when": 1797424069129,
       "tag": "0001_media_tags_documents",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1797425689239,
+      "tag": "0002_home_person",
+      "breakpoints": true
     }
   ]
 }

@@ -2,12 +2,14 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import Fuse from 'fuse.js';
 import { Search as SearchIcon, X } from 'lucide-react';
 import { useApp } from '../lib/store';
+import { relationTo, relationshipIndexOf } from '../tree/relationship';
 import { cx, useIsMobile } from './ui';
 
 interface Entry { id: string; name: string; years: string; places: string; sex: string }
 
 export default function Search() {
   const graph = useApp((s) => s.graph);
+  const homeId = useApp((s) => s.homeId);
   const selectPerson = useApp((s) => s.selectPerson);
   const [q, setQ] = useState('');
   const [open, setOpen] = useState(false);
@@ -35,6 +37,7 @@ export default function Search() {
   }, [q, fuse]);
 
   const byId = useMemo(() => new Map((graph?.people ?? []).map((p) => [p.id, p])), [graph]);
+  const relIndex = useMemo(() => (graph && homeId ? relationshipIndexOf(graph, homeId) : null), [graph, homeId]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -81,6 +84,7 @@ export default function Search() {
           {results.length === 0 && <li className="px-3 py-3 text-sm text-ink-3">No one matches “{q}”.</li>}
           {results.map((r, i) => {
             const p = byId.get(r.id)!;
+            const rel = relIndex ? relationTo(relIndex, r.id) : null;
             return (
               <li key={r.id} role="option" aria-selected={i === active}>
                 <button
@@ -90,7 +94,7 @@ export default function Search() {
                   <span className={cx('size-2 shrink-0 rounded-full', p.x === 'M' ? 'bg-male' : p.x === 'F' ? 'bg-female' : 'bg-ink-3')} />
                   <span className="min-w-0 flex-1">
                     <span className="block truncate font-serif text-sm font-semibold">{p.n}</span>
-                    <span className="block truncate text-xs text-ink-3">{[p.b ? `b. ${p.b}` : '', p.d ? `d. ${p.d}` : '', p.bp].filter(Boolean).join(' · ') || 'No dates'}</span>
+                    <span className="block truncate text-xs text-ink-3">{[rel?.label, p.b ? `b. ${p.b}` : '', p.d ? `d. ${p.d}` : '', p.bp].filter(Boolean).join(' · ') || 'No dates'}</span>
                   </span>
                 </button>
               </li>

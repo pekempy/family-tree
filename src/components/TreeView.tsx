@@ -63,6 +63,7 @@ export default function TreeView() {
   const graph = useApp((s) => s.graph);
   const view = useApp((s) => s.view);
   const focusId = useApp((s) => s.focusId);
+  const homeId = useApp((s) => s.homeId);
   const open = useApp((s) => s.openBranches);
   const selectedId = useApp((s) => s.selectedId);
   const flyNonce = useApp((s) => s.flyNonce);
@@ -129,7 +130,7 @@ export default function TreeView() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [layout]);
 
-  useEffect(() => { rendererRef.current?.setHighlight(focusId, selectedId); }, [focusId, selectedId, layout]);
+  useEffect(() => { rendererRef.current?.setHighlight(focusId, selectedId, homeId); }, [focusId, selectedId, homeId, layout]);
   useEffect(() => { rendererRef.current?.refreshTheme(); }, [theme, font]);
 
   // Camera requests from search / drawer

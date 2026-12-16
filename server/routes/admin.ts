@@ -66,7 +66,7 @@ const adminRoutes: FastifyPluginAsync<AdminOptions> = async (app, { handle }) =>
     const tree = db.select().from(trees).where(eq(trees.id, id)).get();
     if (!tree) throw new ApiError(404, 'not_found', 'Tree not found');
     return {
-      id: tree.id, name: tree.name, updatedAt: tree.updatedAt,
+      id: tree.id, name: tree.name, ...(tree.homePersonId ? { homePersonId: tree.homePersonId } : {}), updatedAt: tree.updatedAt,
       peopleCount: db.select({ value: count() }).from(people).where(eq(people.treeId, id)).get()!.value,
       familyCount: db.select({ value: count() }).from(families).where(eq(families.treeId, id)).get()!.value,
       mediaCount: db.select({ value: count() }).from(media).where(eq(media.treeId, id)).get()!.value,
@@ -93,14 +93,30 @@ const adminRoutes: FastifyPluginAsync<AdminOptions> = async (app, { handle }) =>
     const mediaCounts = db.select({ treeId: media.treeId, count: count() }).from(media).groupBy(media.treeId).all();
     const countMap = (rows: Array<{ treeId: string; count: number }>) => new Map(rows.map((row) => [row.treeId, row.count]));
     const p = countMap(peopleCounts), f = countMap(familyCounts), m = countMap(mediaCounts);
-    return treeRows.map((tree) => ({ id: tree.id, name: tree.name, peopleCount: p.get(tree.id) ?? 0, familyCount: f.get(tree.id) ?? 0, mediaCount: m.get(tree.id) ?? 0, updatedAt: tree.updatedAt }));
+    return treeRows.map((tree) => ({ id: tree.id, name: tree.name, ...(tree.homePersonId ? { homePersonId: tree.homePersonId } : {}), peopleCount: p.get(tree.id) ?? 0, familyCount: f.get(tree.id) ?? 0, mediaCount: m.get(tree.id) ?? 0, updatedAt: tree.updatedAt }));
   });
 
   app.patch<{ Params: { id: string } }>('/api/trees/:id', async (request) => {
-    const input = parseBody(z.object({ name: z.string().trim().min(1).max(200) }), request.body);
+    const input = parseBody(
+      z.object({
+        name: z.string().trim().min(1).max(200).optional(),
+        homePersonId: z.string().trim().min(1).max(200).nullable().optional(),
+      }).refine((v) => v.name !== undefined || v.homePersonId !== undefined, { message: 'Provide name or homePersonId' }),
+      request.body,
+    );
     const treeId = ensureTree(request.params.id);
-    db.update(trees).set({ name: input.name, updatedAt: Date.now() }).where(eq(trees.id, treeId)).run();
-    audit(db, request, { treeId, action: 'rename', entityType: 'tree', entityId: treeId, detail: input.name });
+    const patch: Partial<typeof trees.$inferInsert> = { updatedAt: Date.now() };
+    if (input.name !== undefined) patch.name = input.name;
+    if (input.homePersonId !== undefined) {
+      if (input.homePersonId !== null) {
+        const person = personRow(input.homePersonId);
+        if (!person || person.treeId !== treeId) throw new ApiError(404, 'not_found', 'Person not found in this tree');
+      }
+      patch.homePersonId = input.homePersonId;
+    }
+    db.update(trees).set(patch).where(eq(trees.id, treeId)).run();
+    if (input.name !== undefined) audit(db, request, { treeId, action: 'rename', entityType: 'tree', entityId: treeId, detail: input.name });
+    if (input.homePersonId !== undefined) audit(db, request, { treeId, action: 'set_home_person', entityType: 'tree', entityId: treeId, detail: input.homePersonId ?? 'default' });
     return treeSummary(treeId);
   });
   app.get<{ Params: { id: string } }>('/api/trees/:id/graph', async (request) => {

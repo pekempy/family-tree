@@ -40,6 +40,7 @@ interface AppState {
   error: string | null;
 
   focusId: string | null; // the "focal" person (focus mode root; highlighted everywhere)
+  homeId: string | null; // the user's "home" person (reference point for relationships)
   selectedId: string | null; // person shown in the drawer
   drawerOpen: boolean;
   modal: ModalKind;
@@ -66,7 +67,24 @@ interface AppState {
   setView: (patch: Partial<ViewSettings>) => void;
   setThemeMode: (mode: ThemeMode) => void;
   setFont: (font: FontId) => void;
+  setHomePerson: (personId: string) => Promise<void>;
   flyTo: (id: string) => void;
+}
+
+const homeStorageKey = (treeId: string) => {
+  const token = getShareToken();
+  return token ? `ft-home-share:${token}` : `ft-home:${treeId}`;
+};
+
+function resolveHomeId(graph: TreeGraph, readOnly: boolean): string | null {
+  if (readOnly) {
+    try {
+      const saved = localStorage.getItem(homeStorageKey(graph.tree.id));
+      if (saved && graph.people.some((p) => p.id === saved)) return saved;
+    } catch { /* ignore storage errors */ }
+  }
+  if (graph.homeId && graph.people.some((p) => p.id === graph.homeId)) return graph.homeId;
+  return graph.people[0]?.id ?? null;
 }
 
 const savedView = (): Partial<ViewSettings> => {
@@ -91,6 +109,7 @@ export const useApp = create<AppState>((set, get) => ({
   loading: true,
   error: null,
   focusId: null,
+  homeId: null,
   selectedId: null,
   drawerOpen: false,
   modal: null,
@@ -131,9 +150,10 @@ export const useApp = create<AppState>((set, get) => ({
     if (!getShareToken()) localStorage.setItem('ft-tree', graph.tree.id);
     const prevFocus = get().focusId;
     const exists = prevFocus && graph.people.some((p) => p.id === prevFocus);
+    const homeId = resolveHomeId(graph, get().readOnly);
     set({
-      graph, treeId: graph.tree.id, loading: false, error: null,
-      focusId: exists ? prevFocus : graph.homeId ?? graph.people[0]?.id ?? null,
+      graph, treeId: graph.tree.id, loading: false, error: null, homeId,
+      focusId: exists ? prevFocus : homeId,
     });
   },
 
@@ -141,16 +161,18 @@ export const useApp = create<AppState>((set, get) => ({
     const id = get().treeId;
     if (!id) return;
     const graph = await api.graph(id);
-    const { selectedId, focusId } = get();
+    const { selectedId, focusId, readOnly } = get();
     const has = (pid: string | null) => !!pid && graph.people.some((p) => p.id === pid);
+    const homeId = resolveHomeId(graph, readOnly);
     set({
       graph,
+      homeId,
       selectedId: has(selectedId) ? selectedId : null,
       drawerOpen: has(selectedId) ? get().drawerOpen : false,
-      focusId: has(focusId) ? focusId : graph.homeId ?? graph.people[0]?.id ?? null,
+      focusId: has(focusId) ? focusId : homeId,
     });
     // the trees list carries counts
-    if (!get().readOnly) api.trees().then((trees) => set({ trees })).catch(() => {});
+    if (!readOnly) api.trees().then((trees) => set({ trees })).catch(() => {});
   },
 
   selectPerson(id, opts) {
@@ -190,6 +212,23 @@ export const useApp = create<AppState>((set, get) => ({
     document.documentElement.dataset.font = font;
     localStorage.setItem('ft-font', font);
     set({ font });
+  },
+
+  async setHomePerson(personId) {
+    const { graph, treeId, readOnly, trees } = get();
+    if (!graph || !graph.people.some((p) => p.id === personId)) return;
+    if (readOnly) {
+      try { localStorage.setItem(homeStorageKey(graph.tree.id), personId); } catch { /* ignore */ }
+      set({ homeId: personId });
+      return;
+    }
+    if (!treeId) return;
+    await api.setHomePerson(treeId, personId);
+    set({
+      homeId: personId,
+      graph: { ...graph, homeId: personId },
+      trees: trees.map((t) => (t.id === treeId ? { ...t, homePersonId: personId } : t)),
+    });
   },
 
   flyTo: (id) => set((s) => ({ flyToId: id, flyNonce: s.flyNonce + 1 })),

@@ -26,7 +26,7 @@ export default function App() {
     const stress = Number(new URLSearchParams(location.search).get('stress'));
     if (stress > 0) {
       const g = syntheticGraph(stress);
-      useApp.setState({ graph: g, treeId: g.tree.id, focusId: g.homeId ?? null, loading: false, readOnly: true });
+      useApp.setState({ graph: g, treeId: g.tree.id, homeId: g.homeId ?? null, focusId: g.homeId ?? null, loading: false, readOnly: true });
       return;
     }
     if (shareMatch) setShareToken(shareMatch[1]);

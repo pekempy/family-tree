@@ -11,6 +11,7 @@ export const trees = sqliteTable('trees', {
   name: text('name').notNull(),
   description: text('description'),
   sourceFile: text('source_file'),
+  homePersonId: text('home_person_id'),
   /** JSON GedNode[]: HEAD record children worth keeping (SOUR, _TREE, SUBM pointer ...). */
   header: text('header').notNull().default('[]'),
   /** JSON RawRecord[]: level-0 records we do not model (SUBM, OBJE, REPO, NOTE, ...). */

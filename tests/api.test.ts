@@ -445,6 +445,36 @@ describe('media and backups', () => {
   });
 });
 
+describe('home person', () => {
+  it('persists home person per tree, exposes it on graphs and shares, and resets on delete', async () => {
+    const first = insertPerson({ given: 'First', surname: 'Person', createdAt: 1000 });
+    const chosen = insertPerson({ given: 'Chosen', surname: 'Home', createdAt: 2000 });
+    const otherTree = insertTree('Other Tree');
+    const outsider = insertPerson({ treeId: otherTree, given: 'Outsider', surname: 'Person' });
+
+    const before = await app.inject({ url: `/api/trees/${treeId}/graph` });
+    expect(before.json().homeId).toBe(first);
+
+    const setRes = await app.inject({ method: 'PATCH', url: `/api/trees/${treeId}`, payload: { homePersonId: chosen } });
+    expect(setRes.statusCode).toBe(200);
+    expect(setRes.json().homePersonId).toBe(chosen);
+
+    const after = await app.inject({ url: `/api/trees/${treeId}/graph` });
+    expect(after.json().homeId).toBe(chosen);
+
+    const share = (await app.inject({ method: 'POST', url: `/api/trees/${treeId}/shares`, payload: { redactLiving: false } })).json();
+    const sharedGraph = await app.inject({ url: `/api/share/${share.token}/graph` });
+    expect(sharedGraph.json().homeId).toBe(chosen);
+
+    const bad = await app.inject({ method: 'PATCH', url: `/api/trees/${treeId}`, payload: { homePersonId: outsider } });
+    expect(bad.statusCode).toBe(404);
+
+    await app.inject({ method: 'DELETE', url: `/api/people/${chosen}` });
+    const fallback = await app.inject({ url: `/api/trees/${treeId}/graph` });
+    expect(fallback.json().homeId).toBe(first);
+  });
+});
+
 describe('audit trail', () => {
   it('records the upstream Remote-User header for mutations', async () => {
     const response = await app.inject({

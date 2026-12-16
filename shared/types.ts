@@ -58,7 +58,7 @@ export interface TreeGraph {
   tree: { id: string; name: string };
   people: GraphPerson[];
   families: GraphFamily[];
-  /** Suggested initial focus person (the first person in the GEDCOM, i.e. the tree owner). */
+  /** Home person for this tree (user-selected, or first person in the tree). */
   homeId?: string;
 }
 
@@ -213,6 +213,7 @@ export interface FamilyInput {
 export interface TreeSummary {
   id: string;
   name: string;
+  homePersonId?: string;
   peopleCount: number;
   familyCount: number;
   mediaCount: number;

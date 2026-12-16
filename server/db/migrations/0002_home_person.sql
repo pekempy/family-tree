@@ -1,0 +1,1 @@
+ALTER TABLE `trees` ADD `home_person_id` text;

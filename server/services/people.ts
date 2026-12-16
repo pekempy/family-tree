@@ -216,6 +216,8 @@ export async function deletePerson(handle: DbHandle, personId: string): Promise<
     const childFamilies = handle.db.select({ familyId: schema.familyChildren.familyId }).from(schema.familyChildren)
       .where(eq(schema.familyChildren.personId, personId)).all();
     const affected = new Set([...spouseFamilies.map((row) => row.id), ...childFamilies.map((row) => row.familyId)]);
+    handle.db.update(schema.trees).set({ homePersonId: null })
+      .where(and(eq(schema.trees.id, treeId), eq(schema.trees.homePersonId, personId))).run();
     handle.db.delete(schema.people).where(eq(schema.people.id, personId)).run();
     for (const familyId of affected) cleanupFamily(handle.db, familyId);
   })();

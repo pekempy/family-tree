@@ -1,7 +1,9 @@
+import { useMemo } from 'react';
 import { ChevronRight, GitFork, X } from 'lucide-react';
 import { mediaUrl } from '../lib/api';
 import { initials, lifeSpan, sexTint } from '../lib/format';
 import { useApp } from '../lib/store';
+import { relationTo, relationshipIndexOf } from '../tree/relationship';
 import { Button, IconButton, useIsMobile } from './ui';
 
 /**
@@ -13,10 +15,15 @@ export default function PersonPeek() {
   const selectedId = useApp((s) => s.selectedId);
   const drawerOpen = useApp((s) => s.drawerOpen);
   const graph = useApp((s) => s.graph);
+  const homeId = useApp((s) => s.homeId);
   const view = useApp((s) => s.view);
   const selectPerson = useApp((s) => s.selectPerson);
   const setView = useApp((s) => s.setView);
 
+  const relation = useMemo(
+    () => (graph && homeId && selectedId ? relationTo(relationshipIndexOf(graph, homeId), selectedId) : null),
+    [graph, homeId, selectedId],
+  );
   const p = selectedId ? graph?.people.find((x) => x.id === selectedId) : undefined;
   if (!mobile || !p || drawerOpen) return null;
 
@@ -30,6 +37,7 @@ export default function PersonPeek() {
         </span>
         <span className="min-w-0 flex-1">
           <span className="block truncate font-serif text-base font-semibold leading-tight">{p.n}</span>
+          {relation && <span className="block truncate text-xs font-medium text-accent">{relation.label}</span>}
           <span className="block truncate text-xs text-ink-3">{sub || 'No dates'}</span>
         </span>
       </button>

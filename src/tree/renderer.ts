@@ -62,6 +62,7 @@ export class TreeRenderer {
   private pal!: Palette;
   private focusId: string | null = null;
   private selectedId: string | null = null;
+  private homeId: string | null = null;
   private hoverIdx = -1;
   private fade = 1;
   private fadeStart = 0;
@@ -139,10 +140,11 @@ export class TreeRenderer {
     this.invalidate();
   }
 
-  setHighlight(focusId: string | null, selectedId: string | null) {
-    if (focusId === this.focusId && selectedId === this.selectedId) return;
+  setHighlight(focusId: string | null, selectedId: string | null, homeId: string | null = null) {
+    if (focusId === this.focusId && selectedId === this.selectedId && homeId === this.homeId) return;
     this.focusId = focusId;
     this.selectedId = selectedId;
+    this.homeId = homeId;
     this.invalidate();
   }
 
@@ -591,7 +593,30 @@ export class TreeRenderer {
       }
     }
     this.drawMarkers(vis, nodes, lod);
+    this.drawHomeBadge(vis, nodes);
     this.drawBadges(vis, nodes);
+  }
+
+  private drawHomeBadge(vis: number[], nodes: LayoutNode[]) {
+    if (!this.homeId) return;
+    const { ctx, pal } = this;
+    for (const i of vis) {
+      const n = nodes[i];
+      if (n.id !== this.homeId || n.dup) continue;
+      const bw = 42;
+      const bh = 18;
+      const bx = n.x + HALF_W - bw - 8;
+      const by = n.y - HALF_H - bh / 2;
+      ctx.fillStyle = pal.accent;
+      ctx.beginPath();
+      ctx.roundRect(bx, by, bw, bh, bh / 2);
+      ctx.fill();
+      ctx.fillStyle = pal.accentInk;
+      ctx.font = `600 10.5px ${this.fontSans}`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('Home', bx + bw / 2, by + bh / 2 + 0.5);
+    }
   }
 
   private drawBadges(vis: number[], nodes: LayoutNode[]) {

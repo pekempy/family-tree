@@ -53,12 +53,16 @@ export function buildGraph(db: Db, treeId: string, redact?: ShareOptions, clock?
     ...(family.marriageDate ? { md: family.marriageDate } : {}),
     ...(family.marriagePlace ? { mp: family.marriagePlace } : {}),
   }));
-  const first = db.all(sql`SELECT id FROM people WHERE tree_id = ${treeId} ORDER BY created_at ASC, rowid ASC LIMIT 1`) as Array<{ id: string }>;
+  const chosenHome = tree.homePersonId && graphPeople.some((p) => p.id === tree.homePersonId) ? tree.homePersonId : undefined;
+  const first = chosenHome
+    ? undefined
+    : (db.all(sql`SELECT id FROM people WHERE tree_id = ${treeId} ORDER BY created_at ASC, rowid ASC LIMIT 1`) as Array<{ id: string }>)[0]?.id;
+  const homeId = chosenHome ?? first;
   const graph: TreeGraph = {
     tree: { id: tree.id, name: tree.name },
     people: graphPeople,
     families: graphFamilies,
-    ...(first[0] ? { homeId: first[0].id } : {}),
+    ...(homeId ? { homeId } : {}),
   };
   if (redact) redactGraph(graph, redact, redact.redactLiving ? livingSet(db, treeId, clock) : new Set<string>());
   return graph;
