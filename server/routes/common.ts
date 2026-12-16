@@ -73,11 +73,13 @@ export const shareInputSchema = z.object({
   hideNotes: z.boolean().optional(),
   hidePlaces: z.boolean().optional(),
   hidePhotos: z.boolean().optional(),
+  hideDocuments: z.boolean().optional(),
 });
 
 export const mediaPatchSchema = z.object({
   caption: optionalText(2000),
   date: optionalText(100),
+  tags: z.array(z.string().max(200)).max(50).optional(),
   isPrimary: z.boolean().optional(),
   sortOrder: z.number().int().min(0).max(1_000_000).optional(),
 });

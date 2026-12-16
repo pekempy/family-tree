@@ -3,7 +3,8 @@ import type { FastifyPluginAsync } from 'fastify';
 import type { ShareMeta, ShareOptions } from '../../shared/types.js';
 import type { DbHandle } from '../db/client.js';
 import { schema } from '../db/client.js';
-import { readMediaFile } from '../services/media.js';
+import { isDocumentMedia, parseStoredTags } from '../../shared/media.js';
+import { mediaFileFor, readMediaFile } from '../services/media.js';
 import { buildGraph } from '../services/graph.js';
 import { buildPersonDetail } from '../services/detail.js';
 import { livingSet } from '../services/privacy.js';
@@ -23,7 +24,7 @@ const publicRoutes: FastifyPluginAsync<PublicOptions> = async (app, { handle }) 
   };
   const optionsFor = (row: typeof shares.$inferSelect): ShareOptions => ({
     redactLiving: Boolean(row.redactLiving), hideBirthDates: Boolean(row.hideBirthDates), hideNotes: Boolean(row.hideNotes),
-    hidePlaces: Boolean(row.hidePlaces), hidePhotos: Boolean(row.hidePhotos),
+    hidePlaces: Boolean(row.hidePlaces), hidePhotos: Boolean(row.hidePhotos), hideDocuments: Boolean(row.hideDocuments),
   });
   const access = (token: string) => {
     const now = Date.now();
@@ -68,11 +69,16 @@ const publicRoutes: FastifyPluginAsync<PublicOptions> = async (app, { handle }) 
       const item = db.select().from(media).where(eq(media.id, request.params.id)).get();
       if (!item || item.treeId !== share.treeId) return deny(reply);
       const options = optionsFor(share);
-      if (options.hidePhotos || (options.redactLiving && livingSet(db, share.treeId).has(item.personId))) return deny(reply);
+      const hidden = isDocumentMedia(item.mimeType, parseStoredTags(item.tags)) ? options.hideDocuments : options.hidePhotos;
+      if (hidden || (options.redactLiving && livingSet(db, share.treeId).has(item.personId))) return deny(reply);
+      const file = mediaFileFor(item, variant);
+      if (!file) return deny(reply);
       access(share.token);
-      const filename = variant === 'thumb' ? item.thumbFilename : item.filename;
       try {
-        return reply.type('image/webp').send(await readMediaFile(filename));
+        const data = await readMediaFile(file.filename);
+        reply.type(file.contentType).header('X-Content-Type-Options', 'nosniff');
+        if (file.contentDisposition) reply.header('Content-Disposition', file.contentDisposition);
+        return reply.send(data);
       } catch {
         return deny(reply);
       }

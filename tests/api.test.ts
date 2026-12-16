@@ -340,11 +340,106 @@ describe('media and backups', () => {
     expect(files.some((file) => existsSync(file))).toBe(false);
   });
 
+  const pdfBytes = () => Buffer.from('%PDF-1.4\n1 0 obj\n<< /Type /Catalog >>\nendobj\ntrailer\n<< /Root 1 0 R >>\n%%EOF\n');
+  const upload = async (personId: string, parts: Parameters<typeof multipart>[0]) => {
+    const form = multipart(parts);
+    return app.inject({ method: 'POST', url: `/api/people/${personId}/media`, headers: form.headers, payload: form.payload });
+  };
+  const png = () => sharp({ create: { width: 12, height: 12, channels: 3, background: '#a06030' } }).png().toBuffer();
+
+  it('stores a tagged PDF byte-for-byte, serves it inline, and never makes a document the profile photo', async () => {
+    const personId = insertPerson({ given: 'Cert owner' });
+    const bytes = pdfBytes();
+    const response = await upload(personId, [
+      { name: 'tags', value: JSON.stringify(['birth CERTIFICATE', 'Birth certificate', '  1902  ', '']) },
+      { name: 'files', filename: 'birth 1902 (copy).pdf', contentType: 'application/pdf', data: bytes },
+    ]);
+    expect(response.statusCode).toBe(200);
+    const [doc] = response.json() as Array<{ id: string; mimeType: string; tags: string[]; fileName: string; isPrimary: boolean }>;
+    expect(doc).toMatchObject({ mimeType: 'application/pdf', tags: ['Birth certificate', '1902'], fileName: 'birth 1902 (copy).pdf', isPrimary: false });
+
+    const full = await app.inject({ url: `/api/media/${doc.id}/full` });
+    expect(full.headers['content-type']).toContain('application/pdf');
+    expect(full.headers['x-content-type-options']).toBe('nosniff');
+    expect(full.headers['content-disposition']).toBe('inline; filename="birth 1902 _copy_.pdf"');
+    expect(full.rawPayload.equals(bytes)).toBe(true);
+    expect((await app.inject({ url: `/api/media/${doc.id}/thumb` })).statusCode).toBe(404);
+
+    // The first real photo, uploaded afterwards, takes the avatar slot.
+    const photo = (await upload(personId, [{ name: 'files', filename: 'me.png', contentType: 'image/png', data: await png() }])).json()[0];
+    expect(photo.isPrimary).toBe(true);
+  });
+
+  it('does not make an image tagged as a certificate the profile photo, even as the first upload', async () => {
+    const personId = insertPerson();
+    const scan = (await upload(personId, [
+      { name: 'tags', value: JSON.stringify(['Marriage certificate']) },
+      { name: 'files', filename: 'scan.png', contentType: 'image/png', data: await png() },
+    ])).json()[0];
+    expect(scan.isPrimary).toBe(false);
+    expect(scan.tags).toEqual(['Marriage certificate']);
+    const refused = await app.inject({ method: 'PATCH', url: `/api/media/${scan.id}`, payload: { isPrimary: true } });
+    expect(refused.statusCode).toBe(400);
+    // Dropping the certificate tag turns it back into a photo that can be the avatar.
+    const retagged = await app.inject({ method: 'PATCH', url: `/api/media/${scan.id}`, payload: { tags: ['Portrait'], isPrimary: true } });
+    expect(retagged.json()).toMatchObject({ isPrimary: true, tags: ['Portrait'] });
+  });
+
+  it('hands the profile photo to the next photo when the current one is retagged as a document', async () => {
+    const personId = insertPerson();
+    const [first, second] = (await upload(personId, [
+      { name: 'files', filename: 'a.png', contentType: 'image/png', data: await png() },
+      { name: 'files', filename: 'b.png', contentType: 'image/png', data: await png() },
+    ])).json() as Array<{ id: string; isPrimary: boolean }>;
+    expect([first.isPrimary, second.isPrimary]).toEqual([true, false]);
+    await app.inject({ method: 'PATCH', url: `/api/media/${first.id}`, payload: { tags: ['Death certificate'] } });
+    const rows = handle.db.select().from(schema.media).where(eq(schema.media.personId, personId)).all();
+    expect(rows.find((row) => row.id === first.id)?.isPrimary).toBe(0);
+    expect(rows.find((row) => row.id === second.id)?.isPrimary).toBe(1);
+  });
+
+  it('rejects a file that only claims to be a PDF', async () => {
+    const personId = insertPerson();
+    const response = await upload(personId, [{ name: 'files', filename: 'fake.pdf', contentType: 'application/pdf', data: Buffer.from('<html>not a pdf</html>') }]);
+    expect(response.statusCode).toBe(415);
+    expect(handle.db.select().from(schema.media).where(eq(schema.media.personId, personId)).all()).toEqual([]);
+  });
+
+  it('keeps documents out of share links unless the link owner allows them', async () => {
+    const personId = insertPerson({ given: 'Shared', deceased: 1, birthYear: 1800 });
+    const photo = (await upload(personId, [{ name: 'files', filename: 'p.png', contentType: 'image/png', data: await png() }])).json()[0];
+    const certificate = (await upload(personId, [
+      { name: 'tags', value: JSON.stringify(['Birth certificate']) },
+      { name: 'files', filename: 'c.png', contentType: 'image/png', data: await png() },
+    ])).json()[0];
+    const pdf = (await upload(personId, [{ name: 'files', filename: 'r.pdf', contentType: 'application/pdf', data: pdfBytes() }])).json()[0];
+
+    const byDefault = await createShare({ redactLiving: false });
+    const hidden = await app.inject({ url: `/api/share/${byDefault.token}/people/${personId}` });
+    expect(hidden.json().media.map((item: { id: string }) => item.id)).toEqual([photo.id]);
+    expect((await app.inject({ url: `/api/share/${byDefault.token}/media/${photo.id}/thumb` })).statusCode).toBe(200);
+    for (const id of [certificate.id, pdf.id]) {
+      expect((await app.inject({ url: `/api/share/${byDefault.token}/media/${id}/full` })).statusCode).toBe(404);
+    }
+
+    const open = await createShare({ redactLiving: false, hideDocuments: false });
+    const shown = await app.inject({ url: `/api/share/${open.token}/people/${personId}` });
+    expect(shown.json().media).toHaveLength(3);
+    const sharedPdf = await app.inject({ url: `/api/share/${open.token}/media/${pdf.id}/full` });
+    expect(sharedPdf.statusCode).toBe(200);
+    expect(sharedPdf.headers['content-type']).toContain('application/pdf');
+
+    // Hiding photos leaves the allowed documents alone.
+    const noPhotos = await createShare({ redactLiving: false, hidePhotos: true, hideDocuments: false });
+    expect((await app.inject({ url: `/api/share/${noPhotos.token}/people/${personId}` })).json().media).toHaveLength(2);
+    expect((await app.inject({ url: `/api/share/${noPhotos.token}/media/${photo.id}/full` })).statusCode).toBe(404);
+  });
+
   it('rejects renamed non-image content and backup path traversal', async () => {
     const personId = insertPerson();
     const form = multipart([{ name: 'files', filename: 'not-really.jpg', contentType: 'image/jpeg', data: Buffer.from('not an image') }]);
-    const upload = await app.inject({ method: 'POST', url: `/api/people/${personId}/media`, headers: form.headers, payload: form.payload });
-    expect([400, 415]).toContain(upload.statusCode);
+    const rejected = await app.inject({ method: 'POST', url: `/api/people/${personId}/media`, headers: form.headers, payload: form.payload });
+    expect([400, 415]).toContain(rejected.statusCode);
     const traversal = await app.inject({ url: '/api/backups/..%2f..' });
     expect(traversal.statusCode).toBe(404);
   });

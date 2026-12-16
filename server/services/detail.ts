@@ -2,6 +2,7 @@ import { and, asc, desc, eq, inArray, or } from 'drizzle-orm';
 import type { Db } from '../db/client.js';
 import { schema } from '../db/client.js';
 import type { CitationDTO, EventDTO, MediaDTO, PersonDetail, PersonRef, ShareOptions } from '../../shared/types.js';
+import { mediaDto } from './media.js';
 import { livingSet, redactDetail, type PrivacyClock } from './privacy.js';
 
 const EVENT_LABELS: Record<string, string> = {
@@ -75,18 +76,7 @@ export function buildPersonDetail(db: Db, personId: string, redact?: ShareOption
     ...(event.place ? { place: event.place } : {}),
     ...(event.note ? { note: event.note } : {}),
   }));
-  const mediaDtos: MediaDTO[] = mediaRows.map((item) => ({
-    id: item.id,
-    personId: item.personId,
-    mimeType: item.mimeType,
-    ...(item.width !== null ? { width: item.width } : {}),
-    ...(item.height !== null ? { height: item.height } : {}),
-    ...(item.size !== null ? { size: item.size } : {}),
-    ...(item.caption ? { caption: item.caption } : {}),
-    ...(item.date ? { date: item.date } : {}),
-    isPrimary: Boolean(item.isPrimary),
-    sortOrder: item.sortOrder,
-  }));
+  const mediaDtos: MediaDTO[] = mediaRows.map(mediaDto);
   const parentDtos = parentRows.map(({ family, relation }) => ({
     familyId: family.id,
     ...(ref(family.husbandId) ? { father: ref(family.husbandId) } : {}),

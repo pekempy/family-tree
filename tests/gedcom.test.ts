@@ -176,6 +176,7 @@ describe('GEDCOM import, export and backup', () => {
     handle.db.insert(schema.media).values({
       id: 'm_overwrite_photo', treeId: initial.treeId, personId: person.id, filename: 'keep.jpg', thumbFilename: 'keep-small.jpg',
       mimeType: 'image/jpeg', width: 20, height: 20, size: 30, caption: 'Keep', date: null,
+      tags: '["Birth certificate"]', originalName: 'cert.jpg',
       isPrimary: 1, sortOrder: 0, createdAt: Date.now(),
     }).run();
     const replacement = '0 HEAD\n1 GEDC\n2 VERS 5.5.1\n1 CHAR UTF-8\n0 @I1@ INDI\n1 NAME New /North/\n2 GIVN New\n2 SURN North\n1 SEX F\n0 TRLR\n';
@@ -184,6 +185,7 @@ describe('GEDCOM import, export and backup', () => {
 
     expect(result).toMatchObject({ peopleAdded: 1, peopleRemoved: 1, backup: expect.any(String) });
     expect(media?.personId).toBe(handle.db.select().from(schema.people).where(eq(schema.people.xref, 'I1')).get()?.id);
+    expect(media).toMatchObject({ tags: '["Birth certificate"]', originalName: 'cert.jpg' });
     expect(listBackups('Overwrite fixture').map((backup) => backup.kind).sort()).toEqual(['gedcom', 'sqlite']);
     expect(fs.existsSync(path.join(dataDir, 'backups', result.backup!))).toBe(true);
   });

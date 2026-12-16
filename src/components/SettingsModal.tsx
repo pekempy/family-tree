@@ -20,13 +20,14 @@ const THEME_CHOICES: { id: ThemeMode; label: string; icon: typeof Sun }[] = [
   { id: 'dark', label: 'Dark', icon: Moon },
   { id: 'system', label: 'Match device', icon: Monitor },
 ];
-const DEFAULT_OPTIONS: ShareOptions = { redactLiving: true, hideBirthDates: false, hideNotes: false, hidePlaces: false, hidePhotos: false };
+const DEFAULT_OPTIONS: ShareOptions = { redactLiving: true, hideBirthDates: false, hideNotes: false, hidePlaces: false, hidePhotos: false, hideDocuments: true };
 const PRIVACY_OPTIONS: { key: keyof ShareOptions; label: string; hint?: string }[] = [
   { key: 'redactLiving', label: 'Redact living people', hint: 'People with no death date born in the last 100 years appear only as “Living”.' },
   { key: 'hideBirthDates', label: 'Hide birth, death & marriage dates' },
   { key: 'hideNotes', label: 'Hide notes and biographies' },
   { key: 'hidePlaces', label: 'Hide places' },
   { key: 'hidePhotos', label: 'Hide photos' },
+  { key: 'hideDocuments', label: 'Hide documents and certificates', hint: 'PDFs and anything tagged as a certificate or record. Off means anyone with the link can read them.' },
 ];
 
 export default function SettingsModal() {

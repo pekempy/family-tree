@@ -14,7 +14,8 @@ import { listBackups } from '../services/backup.js';
 import { audit } from '../services/audit.js';
 import { buildGraph } from '../services/graph.js';
 import { buildPersonDetail } from '../services/detail.js';
-import { deleteMediaFiles, mediaDto, readMediaFile, storeImage, InvalidImageError, type StoredMedia } from '../services/media.js';
+import { canBePrimary, normalizeTags, parseStoredTags } from '../../shared/media.js';
+import { deleteMediaFiles, ensurePrimary, InvalidMediaError, mediaDto, mediaFileFor, readMediaFile, storeMedia, type StoredMedia } from '../services/media.js';
 import { addFamilyChild, addRelative, createPerson, deleteFamily, deletePerson, unlinkFamilyChild, updateFamily } from '../services/people.js';
 import { ApiError, eventInputSchema, eventPatchSchema, familyInputSchema, mediaPatchSchema, optionalText, parseBody, personInputSchema, relativeInputSchema, shareInputSchema } from './common.js';
 
@@ -42,7 +43,7 @@ const adminRoutes: FastifyPluginAsync<AdminOptions> = async (app, { handle }) =>
     treeId: row.treeId,
     ...(row.label ? { label: row.label } : {}),
     redactLiving: Boolean(row.redactLiving), hideBirthDates: Boolean(row.hideBirthDates), hideNotes: Boolean(row.hideNotes),
-    hidePlaces: Boolean(row.hidePlaces), hidePhotos: Boolean(row.hidePhotos),
+    hidePlaces: Boolean(row.hidePlaces), hidePhotos: Boolean(row.hidePhotos), hideDocuments: Boolean(row.hideDocuments),
     createdAt: row.createdAt, ...(row.createdBy ? { createdBy: row.createdBy } : {}),
     ...(row.revokedAt !== null ? { revokedAt: row.revokedAt } : {}),
     ...(row.lastAccessedAt !== null ? { lastAccessedAt: row.lastAccessedAt } : {}), accessCount: row.accessCount,
@@ -53,6 +54,7 @@ const adminRoutes: FastifyPluginAsync<AdminOptions> = async (app, { handle }) =>
     ...(options.hideNotes !== undefined ? { hideNotes: options.hideNotes ? 1 : 0 } : {}),
     ...(options.hidePlaces !== undefined ? { hidePlaces: options.hidePlaces ? 1 : 0 } : {}),
     ...(options.hidePhotos !== undefined ? { hidePhotos: options.hidePhotos ? 1 : 0 } : {}),
+    ...(options.hideDocuments !== undefined ? { hideDocuments: options.hideDocuments ? 1 : 0 } : {}),
   });
   const currentUser = (request: FastifyRequest) => {
     const value = request.headers[config.userHeader];
@@ -239,54 +241,63 @@ const adminRoutes: FastifyPluginAsync<AdminOptions> = async (app, { handle }) =>
   app.post<{ Params: { id: string } }>('/api/people/:id/media', async (request, reply) => {
     const person = personRow(request.params.id);
     if (!person) throw new ApiError(404, 'not_found', 'Person not found');
-    const uploads: Array<{ buffer: Buffer; caption: string | null }> = [];
+    const uploads: Array<{ buffer: Buffer; fileName: string | null }> = [];
     let caption: string | null = null;
+    let tags: string[] = [];
     for await (const part of request.parts({ limits: { fileSize: config.maxUploadBytes, files: 20, fields: 10 } })) {
       if (part.type === 'field' && part.fieldname === 'caption') {
         if (typeof part.value !== 'string') throw new ApiError(400, 'validation_error', 'Invalid caption');
         caption = part.value.trim().slice(0, 2000) || null;
+      } else if (part.type === 'field' && part.fieldname === 'tags') {
+        let parsed: unknown;
+        try { parsed = JSON.parse(String(part.value)); } catch { parsed = null; }
+        if (!Array.isArray(parsed)) throw new ApiError(400, 'validation_error', 'Tags must be a JSON array of strings');
+        tags = normalizeTags(parsed);
       } else if (part.type === 'file') {
         if (part.fieldname !== 'files') throw new ApiError(400, 'validation_error', 'Files must use the files field');
         const buffer = await part.toBuffer();
-        if (part.file.truncated || buffer.length > config.maxUploadBytes) throw new ApiError(413, 'payload_too_large', 'Uploaded image exceeds the size limit');
-        uploads.push({ buffer, caption });
+        if (part.file.truncated || buffer.length > config.maxUploadBytes) throw new ApiError(413, 'payload_too_large', 'Uploaded file exceeds the size limit');
+        uploads.push({ buffer, fileName: part.filename || null });
       }
     }
-    if (!uploads.length) throw new ApiError(400, 'validation_error', 'At least one image is required');
+    if (!uploads.length) throw new ApiError(400, 'validation_error', 'At least one image or PDF is required');
     const stored: StoredMedia[] = [];
     try {
-      for (const upload of uploads) stored.push(await storeImage(handle, person.id, person.treeId, upload.buffer, upload.caption ?? caption));
+      // Caption and tags apply to the whole batch whichever order the form fields arrived in.
+      for (const upload of uploads) stored.push(await storeMedia(handle, person.id, person.treeId, upload.buffer, { caption, tags, fileName: upload.fileName }));
     } catch (error) {
       for (const item of stored) {
         db.delete(media).where(eq(media.id, item.media.id)).run();
         await deleteMediaFiles([item.filename, item.thumbFilename]);
       }
-      if (error instanceof InvalidImageError) throw new ApiError(415, 'unsupported_media_type', error.message);
+      ensurePrimary(handle, person.id);
+      if (error instanceof InvalidMediaError) throw new ApiError(415, 'unsupported_media_type', error.message);
       throw error;
-    }
-    if (caption) {
-      for (const item of stored) {
-        if (item.media.caption) continue;
-        db.update(media).set({ caption }).where(eq(media.id, item.media.id)).run();
-        item.media.caption = caption;
-      }
     }
     touchTree(person.treeId);
     audit(db, request, { treeId: person.treeId, action: 'upload', entityType: 'media', entityId: person.id, detail: `${stored.length} file(s)` });
-    return reply.send(stored.map((item) => item.media));
+    // Primary may have moved while the batch was stored, so report the settled state.
+    return reply.send(stored.map((item) => mediaDto(db.select().from(media).where(eq(media.id, item.media.id)).get()!)));
   });
   app.patch<{ Params: { id: string } }>('/api/media/:id', async (request) => {
     const item = db.select().from(media).where(eq(media.id, request.params.id)).get();
     if (!item) throw new ApiError(404, 'not_found', 'Media not found');
     const input = parseBody(mediaPatchSchema, request.body);
+    const nextTags = input.tags !== undefined ? normalizeTags(input.tags) : parseStoredTags(item.tags);
+    if (input.isPrimary && !canBePrimary(item.mimeType, nextTags)) {
+      throw new ApiError(400, 'validation_error', 'Only photos can be used as the profile photo, not documents or certificates');
+    }
     sqlite.transaction(() => {
       if (input.isPrimary) db.update(media).set({ isPrimary: 0 }).where(eq(media.personId, item.personId)).run();
       const patch: Partial<typeof media.$inferInsert> = {};
       if (input.caption !== undefined) patch.caption = input.caption;
       if (input.date !== undefined) patch.date = input.date;
+      if (input.tags !== undefined) patch.tags = JSON.stringify(nextTags);
       if (input.isPrimary !== undefined) patch.isPrimary = input.isPrimary ? 1 : 0;
       if (input.sortOrder !== undefined) patch.sortOrder = input.sortOrder;
       if (Object.keys(patch).length) db.update(media).set(patch).where(eq(media.id, item.id)).run();
+      // Retagging the profile photo as a document, or un-setting it, must not leave the person with no or a wrong avatar.
+      ensurePrimary(handle, item.personId);
     })();
     touchTree(item.treeId);
     audit(db, request, { treeId: item.treeId, action: 'update', entityType: 'media', entityId: item.id });
@@ -297,10 +308,7 @@ const adminRoutes: FastifyPluginAsync<AdminOptions> = async (app, { handle }) =>
     if (!item) throw new ApiError(404, 'not_found', 'Media not found');
     sqlite.transaction(() => {
       db.delete(media).where(eq(media.id, item.id)).run();
-      if (item.isPrimary) {
-        const next = db.select().from(media).where(eq(media.personId, item.personId)).orderBy(asc(media.sortOrder)).get();
-        if (next) db.update(media).set({ isPrimary: 1 }).where(eq(media.id, next.id)).run();
-      }
+      ensurePrimary(handle, item.personId);
     })();
     await deleteMediaFiles([item.filename, item.thumbFilename]);
     touchTree(item.treeId);
@@ -311,9 +319,12 @@ const adminRoutes: FastifyPluginAsync<AdminOptions> = async (app, { handle }) =>
     app.get<{ Params: { id: string } }>(`/api/media/:id/${variant}`, async (request, reply) => {
       const item = db.select().from(media).where(eq(media.id, request.params.id)).get();
       if (!item) throw new ApiError(404, 'not_found', 'Media not found');
-      const filename = variant === 'thumb' ? item.thumbFilename : item.filename;
-      const data = await readMediaFile(filename);
-      return reply.type('image/webp').header('Cache-Control', 'public, max-age=31536000, immutable').send(data);
+      const file = mediaFileFor(item, variant);
+      if (!file) throw new ApiError(404, 'not_found', 'This file has no preview');
+      const data = await readMediaFile(file.filename);
+      reply.type(file.contentType).header('X-Content-Type-Options', 'nosniff').header('Cache-Control', 'public, max-age=31536000, immutable');
+      if (file.contentDisposition) reply.header('Content-Disposition', file.contentDisposition);
+      return reply.send(data);
     });
   }
 
@@ -328,7 +339,7 @@ const adminRoutes: FastifyPluginAsync<AdminOptions> = async (app, { handle }) =>
     db.insert(shares).values({
       token, treeId, label: input.label ?? null, redactLiving: input.redactLiving === false ? 0 : 1,
       hideBirthDates: input.hideBirthDates ? 1 : 0, hideNotes: input.hideNotes ? 1 : 0,
-      hidePlaces: input.hidePlaces ? 1 : 0, hidePhotos: input.hidePhotos ? 1 : 0,
+      hidePlaces: input.hidePlaces ? 1 : 0, hidePhotos: input.hidePhotos ? 1 : 0, hideDocuments: input.hideDocuments === false ? 0 : 1,
       createdAt: Date.now(), createdBy: currentUser(request), revokedAt: null, lastAccessedAt: null, accessCount: 0,
     }).run();
     audit(db, request, { treeId, action: 'create', entityType: 'share', entityId: token });

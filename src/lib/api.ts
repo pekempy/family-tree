@@ -79,13 +79,14 @@ export const api = {
   removeFamilyChild: (familyId: string, personId: string) => del<{ ok: true }>(`/api/families/${familyId}/children/${personId}`),
 
   // ------------------------------------------------------------ admin: media
-  uploadMedia: (personId: string, files: File[], caption?: string) => {
+  uploadMedia: (personId: string, files: File[], opts: { caption?: string; tags?: string[] } = {}) => {
     const fd = new FormData();
-    if (caption) fd.append('caption', caption);
+    if (opts.caption) fd.append('caption', opts.caption);
+    if (opts.tags?.length) fd.append('tags', JSON.stringify(opts.tags));
     for (const f of files) fd.append('files', f);
     return post<MediaDTO[]>(`/api/people/${personId}/media`, fd);
   },
-  updateMedia: (id: string, input: { caption?: string | null; date?: string | null; isPrimary?: boolean; sortOrder?: number }) => patch<MediaDTO>(`/api/media/${id}`, input),
+  updateMedia: (id: string, input: { caption?: string | null; date?: string | null; tags?: string[]; isPrimary?: boolean; sortOrder?: number }) => patch<MediaDTO>(`/api/media/${id}`, input),
   deleteMedia: (id: string) => del<{ ok: true }>(`/api/media/${id}`),
 
   // ------------------------------------------------------------ admin: shares

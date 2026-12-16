@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronDown, Maximize2, Minus, Plus, Users } from 'lucide-react';
 import { useApp, type ViewSettings } from '../lib/store';
-import { BRANCH_COUNT, autoRootFor, buildIndex, computeLayout, type GraphIndex, type Layout, type LayoutParams } from '../tree/layout';
+import { BRANCH_COUNT, autoRootFor, computeLayout, indexOf, type GraphIndex, type Layout, type LayoutParams } from '../tree/layout';
 import { TreeRenderer } from '../tree/renderer';
 import { IconButton, Spinner, cx, useIsMobile } from './ui';
 
@@ -84,7 +84,7 @@ export default function TreeView() {
   const [showFps, setShowFps] = useState(false);
   const [fps, setFps] = useState('');
 
-  const index = useMemo(() => (graph ? buildIndex(graph) : null), [graph]);
+  const index = useMemo(() => (graph ? indexOf(graph) : null), [graph]);
   const params = useMemo(() => layoutParamsFor(view, focusId, index, open), [view, focusId, index, open]);
   const layout = useMemo(() => (index ? computeLayout(index, params) : null), [index, params]);
 

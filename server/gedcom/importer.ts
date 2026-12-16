@@ -203,6 +203,8 @@ interface ExistingMedia {
   size: number | null;
   caption: string | null;
   date: string | null;
+  tags: string;
+  originalName: string | null;
   isPrimary: number;
   sortOrder: number;
   createdAt: number;
@@ -961,7 +963,7 @@ function insertFreshTreeData(
       const personId = firstPersonIds.get(xref);
       return personId ? entries.map((item) => ({ ...item, treeId, personId })) : [];
     });
-    insertChunks(mediaRows, 14, (chunk) => handle.db.insert(schema.media).values(chunk).run());
+    insertChunks(mediaRows, 16, (chunk) => handle.db.insert(schema.media).values(chunk).run());
   }
 }
 

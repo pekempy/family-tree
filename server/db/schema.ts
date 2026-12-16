@@ -161,6 +161,10 @@ export const media = sqliteTable(
     size: integer('size'),
     caption: text('caption'),
     date: text('date'),
+    /** JSON array of tag strings; see shared/media.ts. */
+    tags: text('tags').notNull().default('[]'),
+    /** File name as uploaded, shown for documents and used as the download name. */
+    originalName: text('original_name'),
     isPrimary: integer('is_primary').notNull().default(0),
     sortOrder: integer('sort_order').notNull().default(0),
     createdAt: integer('created_at').notNull(),
@@ -181,6 +185,8 @@ export const shares = sqliteTable(
     hideNotes: integer('hide_notes').notNull().default(0),
     hidePlaces: integer('hide_places').notNull().default(0),
     hidePhotos: integer('hide_photos').notNull().default(0),
+    /** Certificates, records and PDFs. Hidden unless the link owner turns this off. */
+    hideDocuments: integer('hide_documents').notNull().default(1),
     createdAt: integer('created_at').notNull(),
     createdBy: text('created_by'),
     revokedAt: integer('revoked_at'),

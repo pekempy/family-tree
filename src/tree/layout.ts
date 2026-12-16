@@ -125,6 +125,14 @@ export function buildIndex(graph: TreeGraph): GraphIndex {
   return { graph, people, spouseFams, childFams, roots };
 }
 
+const indexCache = new WeakMap<TreeGraph, GraphIndex>();
+/** buildIndex, memoised per graph object so the chart and the person drawer share one index. */
+export function indexOf(graph: TreeGraph): GraphIndex {
+  let ix = indexCache.get(graph);
+  if (!ix) { ix = buildIndex(graph); indexCache.set(graph, ix); }
+  return ix;
+}
+
 /** Parent families (with at least one known parent) of a person. */
 function parentFamily(ix: GraphIndex, pid: string): GraphFamily | undefined {
   const cf = ix.childFams.get(pid);

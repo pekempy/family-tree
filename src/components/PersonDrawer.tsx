@@ -5,10 +5,13 @@ import { api, mediaUrl } from '../lib/api';
 import { useApp } from '../lib/store';
 import { fmtDate, initials, sexTint } from '../lib/format';
 import { Button, IconButton, Spinner, useIsMobile } from './ui';
+import { indexOf } from '../tree/layout';
+import { lineageOf } from '../tree/lineage';
+import { LineageSummary } from './person/LineageSummary';
 import { EventsSection } from './person/EventsSection';
 import { OverviewSection, toPersonDraft, toPersonInput, type PersonDraft } from './person/OverviewSection';
 import { RelationshipManager } from './person/RelationshipManager';
-import PhotoGallery from './PhotoGallery';
+import MediaGallery from './MediaGallery';
 
 export default function PersonDrawer() {
   const { selectedId, drawerOpen, readOnly, graph, selectPerson, closeDrawer, refreshGraph, setView, view } = useApp();
@@ -22,6 +25,8 @@ export default function PersonDrawer() {
   const requestId = useRef(0);
   const deleteConfirmRef = useRef(false);
   const dirty = useMemo(() => !!detail && !!draft && JSON.stringify(draft) !== JSON.stringify(toPersonDraft(detail)), [detail, draft]);
+  // Hooks must all run before the early return below; recomputes only when the person or the tree changes.
+  const lineage = useMemo(() => (graph && selectedId ? lineageOf(indexOf(graph), selectedId) : null), [graph, selectedId]);
 
   useEffect(() => {
     if (!selectedId || !drawerOpen) return;
@@ -113,6 +118,7 @@ export default function PersonDrawer() {
           </div>
           <IconButton label="Close person details" onClick={close}><X className="size-4" /></IconButton>
         </div>
+        {detail && !detail.redacted && lineage && <LineageSummary above={lineage.above} below={lineage.below} />}
         {detail && <div className="mt-4 flex flex-wrap gap-2">
           {/* On a phone the record covers the chart, so these actions close it to show the result. */}
           <Button type="button" className="px-2.5 py-1.5 text-xs" variant="secondary" onClick={() => selectPerson(detail.id, { focus: true, fly: true, drawer: !mobile })}><ChevronRight className="size-3.5" />Centre tree here</Button>
@@ -128,9 +134,9 @@ export default function PersonDrawer() {
           <OverviewSection person={detail} readOnly={readOnly} editing={editing && !readOnly} draft={draft ?? toPersonDraft(detail)} onDraftChange={(value) => setDraft(value)} onEdit={() => { setDraft(toPersonDraft(detail)); setEditing(true); }} onSave={() => void saveOverview()} onCancel={() => { setDraft(toPersonDraft(detail)); setEditing(false); }} busy={busy} dirty={dirty} />
           {graph && <RelationshipManager person={detail} graph={graph} readOnly={readOnly} onChange={refreshDetail} selectPerson={selectPerson} />}
           <EventsSection person={detail} readOnly={readOnly} onChange={refreshDetail} />
-          <section aria-labelledby="person-photos-heading" className="border-b border-line py-5"><h3 id="person-photos-heading" className="mb-3 font-serif text-lg font-semibold">Photos</h3><PhotoGallery person={detail} readOnly={readOnly} onChange={refreshDetail} /></section>
+          <section aria-labelledby="person-media-heading" className="border-b border-line py-5"><h3 id="person-media-heading" className="mb-3 font-serif text-lg font-semibold">Media{detail.media.length > 0 && <span className="ml-2 font-sans text-sm font-normal tabular-nums text-ink-3">{detail.media.length}</span>}</h3><MediaGallery person={detail} readOnly={readOnly} onChange={refreshDetail} /></section>
           <section aria-labelledby="person-sources-heading" className="border-b border-line py-5"><h3 id="person-sources-heading" className="mb-3 font-serif text-lg font-semibold">Sources</h3>{detail.citations.length ? <ul className="space-y-2">{detail.citations.map((citation) => <li key={citation.id} className="rounded-lg bg-surface-2/55 px-3 py-2.5"><p className="text-sm font-medium text-ink">{citation.sourceTitle || citation.publication || 'Untitled source'}</p>{citation.page && <p className="mt-1 text-xs text-ink-2">Page {citation.page}</p>}{citation.author && <p className="mt-1 text-xs text-ink-3">{citation.author}</p>}{citation.context && <p className="mt-1 whitespace-pre-wrap text-xs leading-5 text-ink-3">{citation.context}</p>}</li>)}</ul> : <p className="text-sm text-ink-3">No sources attached.</p>}</section>
-          {!readOnly && <section className="pt-6"><h3 className="font-serif text-lg font-semibold text-danger">Danger zone</h3><p className="mt-1 text-sm leading-5 text-ink-3">Deleting removes this person from the tree and permanently deletes their photos.</p><Button type="button" variant="danger" className="mt-3" busy={busy} onClick={() => void deletePerson()}><Trash2 className="size-4" />Delete person</Button></section>}
+          {!readOnly && <section className="pt-6"><h3 className="font-serif text-lg font-semibold text-danger">Danger zone</h3><p className="mt-1 text-sm leading-5 text-ink-3">Deleting removes this person from the tree and permanently deletes their photos and documents.</p><Button type="button" variant="danger" className="mt-3" busy={busy} onClick={() => void deletePerson()}><Trash2 className="size-4" />Delete person</Button></section>}
         </>)}
       </div>
     </aside>

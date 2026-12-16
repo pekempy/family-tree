@@ -3,6 +3,7 @@ import type { Db } from '../db/client.js';
 import { schema } from '../db/client.js';
 import type { PersonDetail, PersonRef, ShareOptions, TreeGraph } from '../../shared/types.js';
 import { LIVING_YEARS } from '../../shared/dates.js';
+import { isDocumentMedia } from '../../shared/media.js';
 
 export type PrivacyClock = () => Date;
 
@@ -177,6 +178,6 @@ export function redactDetail(detail: PersonDetail, options: ShareOptions, living
     detail.events = detail.events.map((event) => ({ ...event, note: undefined }));
     detail.families = detail.families.map((family) => ({ ...family, notes: undefined }));
   }
-  if (options.hidePhotos) detail.media = [];
+  detail.media = detail.media.filter((item) => (isDocumentMedia(item.mimeType, item.tags) ? !options.hideDocuments : !options.hidePhotos));
   return detail;
 }

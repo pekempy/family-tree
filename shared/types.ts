@@ -102,6 +102,10 @@ export interface MediaDTO {
   size?: number;
   caption?: string;
   date?: string;
+  /** Free-text labels such as "Birth certificate"; see shared/media.ts. */
+  tags: string[];
+  /** Name of the uploaded file. */
+  fileName?: string;
   isPrimary: boolean;
   sortOrder: number;
 }
@@ -250,6 +254,8 @@ export interface ShareOptions {
   hideNotes: boolean;
   hidePlaces: boolean;
   hidePhotos: boolean;
+  /** Hide PDFs and anything tagged as a certificate or record. */
+  hideDocuments: boolean;
 }
 
 export interface ShareDTO extends ShareOptions {
