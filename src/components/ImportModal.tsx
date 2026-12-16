@@ -20,7 +20,6 @@ export default function ImportModal() {
   const [result, setResult] = useState<ImportResult | null>(null);
   const [dragging, setDragging] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
-  if (modal !== 'import') return null;
 
   const acceptFile = (candidate?: File) => {
     setError(''); setResult(null);
@@ -35,6 +34,8 @@ export default function ImportModal() {
     setOverwritePhrase(''); setOverwriteChecked(false); setError(''); setResult(null); setDragging(false);
     if (inputRef.current) inputRef.current.value = '';
   }, [busy, openModal]);
+  // Keep this below every hook: returning earlier changes the hook count when the dialog opens (React error #310).
+  if (modal !== 'import') return null;
   const isReady = !!file && !busy && (choice !== 'overwrite' || (overwriteChecked && overwritePhrase.trim().toLocaleUpperCase() === 'OVERWRITE'));
   const runImport = async () => {
     if (!file || busy || (choice === 'overwrite' && !isReady)) return;
