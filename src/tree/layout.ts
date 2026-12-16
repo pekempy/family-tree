@@ -238,7 +238,17 @@ function makeUnit(pid: string, depth: number, ctx: BuildCtx, dupPrimary = false,
   placed.add(pid);
   // A ghost (person already drawn elsewhere) is a single card; partners and children appear at the main occurrence.
   const fams = dupPrimary ? [] : ix.spouseFams.get(pid) ?? [];
-  // Members laid out [..., left2, left1, primary, right1, right2, ...]; partners alternate right, left, right...
+  // Members laid out [..., left2, left1, primary, right1, right2, ...]; male partner starts left of female primary.
+  const primarySex = ix.people.get(pid)?.x ?? 'U';
+  let firstSide: -1 | 1 = 1;
+  for (const f of fams) {
+    const other = f.h === pid ? f.w : f.h;
+    if (other && ix.people.has(other) && other !== pid) {
+      const otherSex = ix.people.get(other)!.x;
+      if ((primarySex === 'F' && otherSex !== 'F') || (primarySex !== 'M' && otherSex === 'M')) firstSide = -1;
+      break;
+    }
+  }
   const left: Member[] = [];
   const right: Member[] = [];
   const famSide: { fam: GraphFamily; side: -1 | 1; partner?: Member }[] = [];
@@ -247,7 +257,7 @@ function makeUnit(pid: string, depth: number, ctx: BuildCtx, dupPrimary = false,
     const other = f.h === pid ? f.w : f.h;
     let partner: Member | undefined;
     if (other && ix.people.has(other) && other !== pid) {
-      const side: -1 | 1 = n % 2 === 0 ? 1 : -1;
+      const side: -1 | 1 = n % 2 === 0 ? firstSide : (firstSide === 1 ? -1 : 1);
       partner = { id: other, dup: placed.has(other), spouse: true, off: 0 };
       placed.add(other);
       (side === 1 ? right : left).push(partner);
@@ -310,6 +320,16 @@ interface AncNode { id: string; gen: number; parents: AncNode[]; a: number; dup:
 
 interface AncCtx { fold?: { condense: Condense; open: ReadonlySet<string> }; palette?: BranchPalette }
 
+function orderedParents(ix: GraphIndex, f: GraphFamily, pid: string): string[] {
+  const list = [f.h, f.w].filter((p): p is string => !!p && p !== pid && ix.people.has(p));
+  if (list.length === 2) {
+    const a = ix.people.get(list[0])!.x;
+    const b = ix.people.get(list[1])!.x;
+    if ((a === 'F' && b !== 'F') || (a !== 'M' && b === 'M')) return [list[1], list[0]];
+  }
+  return list;
+}
+
 function makeAnc(ix: GraphIndex, pid: string, gen: number, maxGen: number, seen: Set<string>, ac: AncCtx, forced = false, branch?: number): AncNode {
   const fold = ac.fold;
   const node: AncNode = { id: pid, gen, parents: [], a: 0, dup: seen.has(pid), branch };
@@ -323,8 +343,7 @@ function makeAnc(ix: GraphIndex, pid: string, gen: number, maxGen: number, seen:
       if (count > 0) node.more = { key, count };
     } else if (f) {
       const whole = !!fold?.condense.openWhole && opened;
-      for (const parent of [f.h, f.w]) {
-        if (!parent || !ix.people.has(parent) || parent === pid) continue;
+      for (const parent of orderedParents(ix, f, pid)) {
         // Grandparents start the coloured lines; everyone above them inherits.
         const br = gen + 1 === 2 && ac.palette ? nextBranch(ac.palette, parent) : gen + 1 > 2 ? branch : undefined;
         node.parents.push(makeAnc(ix, parent, gen + 1, maxGen, seen, ac, whole, br));

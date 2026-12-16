@@ -154,4 +154,29 @@ describe('tree layout', () => {
       expect(coloured.edgeGroups.some((g) => g.branch >= 4)).toBe(true);
     });
   });
+
+  describe('male-left ordering', () => {
+    it('places male left of female in both ancestor rows (even if HUSB/WIFE swapped) and couple units', () => {
+      const custom = buildIndex({
+        tree: { id: 't', name: 'Test' },
+        people: [
+          { id: 'mum', n: 'Mary', g: 'Mary', s: '', x: 'F' },
+          { id: 'dad', n: 'John', g: 'John', s: '', x: 'M' },
+          { id: 'daughter', n: 'Louisa', g: 'Louisa', s: '', x: 'F' },
+          { id: 'husband', n: 'William', g: 'William', s: '', x: 'M' },
+          { id: 'child', n: 'Stanley', g: 'Stanley', s: '', x: 'M' },
+        ],
+        families: [
+          // Swapped HUSB/WIFE slots for ancestors
+          { id: 'f1', h: 'mum', w: 'dad', c: ['daughter'] },
+          // Female primary with male spouse
+          { id: 'f2', h: 'husband', w: 'daughter', c: ['child'] },
+        ],
+      });
+      const layout = computeLayout(custom, { rootId: 'daughter', ancestorDepth: 2, descendantDepth: 2, orientation: 'vertical' });
+      const xOf = (id: string) => layout.nodes[layout.byId.get(id)!].x;
+      expect(xOf('dad')).toBeLessThan(xOf('mum'));
+      expect(xOf('husband')).toBeLessThan(xOf('daughter'));
+    });
+  });
 });
