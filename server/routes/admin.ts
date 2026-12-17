@@ -163,6 +163,7 @@ const adminRoutes: FastifyPluginAsync<AdminOptions> = async (app, { handle }) =>
     if (input.deceased !== undefined) patch.deceased = deceased ? 1 : 0;
     if (input.burialDate !== undefined) patch.burialDate = input.burialDate;
     if (input.burialPlace !== undefined) patch.burialPlace = input.burialPlace;
+    if (input.confidence !== undefined) patch.confidence = input.confidence;
     if (input.notes !== undefined) patch.notes = input.notes;
     db.update(people).set(patch).where(eq(people.id, current.id)).run();
     touchTree(current.treeId);

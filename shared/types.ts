@@ -48,6 +48,8 @@ export interface GraphPerson {
   nu?: number;
   /** Categories of recent activity within the last 30 days. */
   nk?: RecentUpdateKind[];
+  /** Research confidence rating (1..10). */
+  cf?: number;
 }
 
 export interface GraphFamily {
@@ -155,6 +157,7 @@ export interface PersonDetail {
   deceased: boolean;
   burialDate?: string;
   burialPlace?: string;
+  confidence?: number;
   notes?: string;
   events: EventDTO[];
   media: MediaDTO[];
@@ -186,6 +189,7 @@ export interface PersonInput {
   deceased?: boolean;
   burialDate?: string | null;
   burialPlace?: string | null;
+  confidence?: number | null;
   notes?: string | null;
 }
 

@@ -28,6 +28,7 @@ interface PersonRow {
   deceased: number;
   burialDate: string | null;
   burialPlace: string | null;
+  confidence: number | null;
   notes: string | null;
   extra: string;
 }
@@ -485,8 +486,9 @@ export function exportGedcom(db: Db, treeId: string): string {
       mergeWrapperChildren(extra, 'SNOTE', noteChildren);
       if (noteChildren.length) note.children = noteChildren;
     }
+    if (person.confidence !== null) generated.push({ tag: '_CONF', value: String(person.confidence) });
     generated.push(...personNotes);
-    const consumed = new Set(['_PRIMARY_NAME', 'BIRT', 'DEAT', 'BURI', 'FAMC', 'SEX', 'FAMS', 'NOTE', 'SNOTE']);
+    const consumed = new Set(['_PRIMARY_NAME', 'BIRT', 'DEAT', 'BURI', 'FAMC', 'SEX', 'FAMS', 'NOTE', 'SNOTE', '_CONF']);
     generated.push(...extraNodes(extra, consumed, citations, 'person', person.id, usedCitations));
     const personRecord = injectOwnerCitations({ tag: 'INDI', xref: personXref, children: generated }, citations, 'person', person.id, usedCitations);
     for (const citation of citationsFor(citations, 'person', person.id)) {

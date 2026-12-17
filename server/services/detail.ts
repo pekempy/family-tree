@@ -134,6 +134,7 @@ export function buildPersonDetail(db: Db, personId: string, redact?: ShareOption
     deceased: Boolean(person.deceased),
     ...(person.burialDate ? { burialDate: person.burialDate } : {}),
     ...(person.burialPlace ? { burialPlace: person.burialPlace } : {}),
+    ...(person.confidence !== null ? { confidence: person.confidence } : {}),
     ...(person.notes ? { notes: person.notes } : {}),
     events: eventDtos,
     media: mediaDtos,

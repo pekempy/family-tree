@@ -93,7 +93,7 @@ export function redactGraph(graph: TreeGraph, options: ShareOptions, living: Rea
       person.s = '';
       delete person.b; delete person.d; delete person.bd; delete person.dd;
       delete person.bp; delete person.dp; delete person.ph; delete person.dc;
-      delete person.nu; delete person.nk;
+      delete person.nu; delete person.nk; delete person.cf;
       person.lv = 1;
     }
     if (options.hideBirthDates) {
@@ -128,6 +128,7 @@ export function redactDetail(detail: PersonDetail, options: ShareOptions, living
     detail.deathPlace = undefined;
     detail.burialDate = undefined;
     detail.burialPlace = undefined;
+    detail.confidence = undefined;
     detail.notes = undefined;
     detail.deceased = false;
     detail.events = [];

@@ -29,6 +29,13 @@
       "when": 1797464419023,
       "tag": "0003_dna_profiles",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "6",
+      "when": 1797512075839,
+      "tag": "0004_person_confidence",
+      "breakpoints": true
     }
   ]
 }

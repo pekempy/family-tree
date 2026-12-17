@@ -213,6 +213,7 @@ export default function TreeView() {
   }, [layout]);
 
   useEffect(() => { rendererRef.current?.setHighlight(focusId, selectedId, homeId); }, [focusId, selectedId, homeId, layout]);
+  useEffect(() => { rendererRef.current?.setShowConfidence(view.showConfidence); }, [view.showConfidence, layout]);
   useEffect(() => { rendererRef.current?.refreshTheme(); }, [theme, font]);
 
   // Camera requests from search / drawer

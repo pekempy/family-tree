@@ -26,7 +26,7 @@ export interface FrameStats { frames: number; avgMs: number; p95Ms: number; maxM
 
 interface Palette {
   bg: string; surface: string; surface2: string; line: string; ink: string; ink2: string; ink3: string;
-  accent: string; accentInk: string; male: string; female: string; unknown: string; edge: string; focus: string; ok: string;
+  accent: string; accentInk: string; male: string; female: string; unknown: string; edge: string; focus: string; ok: string; danger: string;
   /** Branch colours, indexed by LayoutNode.branch. */
   branch: string[];
 }
@@ -64,6 +64,7 @@ export class TreeRenderer {
   private focusId: string | null = null;
   private selectedId: string | null = null;
   private homeId: string | null = null;
+  private showConfidence = false;
   private hoverIdx = -1;
   private fade = 1;
   private fadeStart = 0;
@@ -160,6 +161,12 @@ export class TreeRenderer {
   }
 
   setInsetRight(px: number) { this.insetRight = px; }
+
+  setShowConfidence(show: boolean) {
+    if (this.showConfidence === show) return;
+    this.showConfidence = show;
+    this.invalidate();
+  }
 
   resize(width: number, height: number) {
     this.dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -596,6 +603,7 @@ export class TreeRenderer {
     this.drawMarkers(vis, nodes, lod);
     this.drawHomeBadge(vis, nodes);
     this.drawRecentBadges(vis, nodes);
+    if (this.showConfidence) this.drawConfidenceBadges(vis, nodes);
     this.drawBadges(vis, nodes);
   }
 
@@ -643,6 +651,62 @@ export class TreeRenderer {
       ctx.fillStyle = pal.accentInk;
       ctx.fillText(label, bx + bw / 2, by + bh / 2 + 0.5);
     }
+  }
+
+  private drawConfidenceBadges(vis: number[], nodes: LayoutNode[]) {
+    const { ctx, pal } = this;
+    const total = 10;
+    const step = (Math.PI * 2) / total;
+    const gap = 0.14;
+    const outerR = 13.5;
+    const ringR = 10.2;
+    const prevAlpha = ctx.globalAlpha;
+
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.font = `700 9.5px ${this.fontSans}`;
+    ctx.lineCap = 'butt';
+
+    for (const i of vis) {
+      const n = nodes[i];
+      const cf = n.p.cf;
+      if (n.dup || !cf || cf < 1 || cf > 10) continue;
+
+      const cx = n.x - HALF_W + 4;
+      const cy = n.y - HALF_H - 2;
+
+      // Solid disc backing so the ring reads crisply over the top-left corner of the card.
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = pal.surface;
+      ctx.beginPath();
+      ctx.arc(cx, cy, outerR, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = pal.line;
+      ctx.lineWidth = 1;
+      ctx.stroke();
+
+      const fillColor = cf >= 8 ? pal.ok : cf >= 5 ? pal.focus : pal.danger;
+      ctx.lineWidth = 3;
+      for (let s = 0; s < total; s++) {
+        const a0 = -Math.PI / 2 + s * step + gap / 2;
+        const a1 = -Math.PI / 2 + (s + 1) * step - gap / 2;
+        ctx.beginPath();
+        ctx.arc(cx, cy, ringR, a0, a1);
+        if (s < cf) {
+          ctx.globalAlpha = 1;
+          ctx.strokeStyle = fillColor;
+        } else {
+          ctx.globalAlpha = 0.45;
+          ctx.strokeStyle = pal.line;
+        }
+        ctx.stroke();
+      }
+
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = pal.ink;
+      ctx.fillText(String(cf), cx, cy + 0.5);
+    }
+    ctx.globalAlpha = prevAlpha;
   }
 
   private drawBadges(vis: number[], nodes: LayoutNode[]) {
@@ -779,7 +843,7 @@ export class TreeRenderer {
     this.pal = {
       bg: v('--c-bg'), surface: v('--c-surface'), surface2: v('--c-surface-2'), line: v('--c-line'),
       ink: v('--c-ink'), ink2: v('--c-ink-2'), ink3: v('--c-ink-3'), accent: v('--c-accent'), accentInk: v('--c-accent-ink'),
-      male: v('--c-male'), female: v('--c-female'), unknown: v('--c-unknown'), edge: v('--c-edge'), focus: v('--c-focus'), ok: v('--c-ok') || '#4f7a49',
+      male: v('--c-male'), female: v('--c-female'), unknown: v('--c-unknown'), edge: v('--c-edge'), focus: v('--c-focus'), ok: v('--c-ok') || '#4f7a49', danger: v('--c-danger') || '#b23a2e',
       branch: Array.from({ length: BRANCH_COUNT }, (_, i) => v(`--c-b${i}`)),
     };
   }

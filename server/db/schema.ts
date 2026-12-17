@@ -43,6 +43,8 @@ export const people = sqliteTable(
     deceased: integer('deceased').notNull().default(0),
     burialDate: text('burial_date'),
     burialPlace: text('burial_place'),
+    /** Research confidence rating (1..10). */
+    confidence: integer('confidence'),
     /** Free-text biography / notes. */
     notes: text('notes'),
     extra: text('extra').notNull().default('[]'),

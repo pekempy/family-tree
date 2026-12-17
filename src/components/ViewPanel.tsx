@@ -119,6 +119,7 @@ export default function ViewPanel() {
           )}
 
           <Toggle checked={view.colorBranches} onChange={(v) => setView({ colorBranches: v })} label="Colour branches" hint="Colour each ancestor line and each line of descent." />
+          <Toggle checked={view.showConfidence} onChange={(v) => setView({ showConfidence: v })} label="Show confidence" hint="Show each person's 1–10 confidence ring at the top-left of their card." />
           {view.mode === 'focus' && (
             <Toggle checked={view.condensed} onChange={(v) => setView({ condensed: v })} label="Condensed" hint="Fold distant branches into +N badges; click one to open it." />
           )}

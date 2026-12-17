@@ -1,5 +1,6 @@
 import { CalendarDays, MapPin, Pencil } from 'lucide-react';
 import type { ReactNode } from 'react';
+import { CONFIDENCE_LABELS, confidenceLabel, confidenceTone } from '@shared/confidence';
 import type { PersonDetail, PersonInput } from '@shared/types';
 import { fmtDate } from '../../lib/format';
 import { Button, Field, TextArea, TextInput } from '../ui';
@@ -18,6 +19,7 @@ export type PersonDraft = {
   deceased: boolean;
   burialDate: string;
   burialPlace: string;
+  confidence: string;
   notes: string;
 };
 
@@ -35,6 +37,7 @@ export const toPersonDraft = (person: PersonDetail): PersonDraft => ({
   deceased: person.deceased,
   burialDate: person.burialDate ?? '',
   burialPlace: person.burialPlace ?? '',
+  confidence: person.confidence ? String(person.confidence) : '',
   notes: person.notes ?? '',
 });
 
@@ -52,8 +55,41 @@ export const toPersonInput = (draft: PersonDraft): PersonInput => ({
   deceased: draft.deceased,
   burialDate: draft.burialDate.trim() || null,
   burialPlace: draft.burialPlace.trim() || null,
+  confidence: draft.confidence ? Number(draft.confidence) : null,
   notes: draft.notes.trim() || null,
 });
+
+function ConfidenceRing({ value }: { value: number }) {
+  const tone = confidenceTone(value);
+  const stroke = tone === 'high' ? 'var(--c-ok)' : tone === 'medium' ? 'var(--c-focus)' : 'var(--c-danger)';
+  const r = 11;
+  const c = 2 * Math.PI * r;
+  const seg = c / 10;
+  const dash = seg * 0.72;
+  const gap = seg - dash;
+  return (
+    <svg width="30" height="30" viewBox="0 0 30 30" aria-hidden="true" className="shrink-0">
+      {Array.from({ length: 10 }, (_, idx) => (
+        <circle
+          key={idx}
+          cx="15"
+          cy="15"
+          r={r}
+          fill="none"
+          stroke={idx < value ? stroke : 'var(--c-line)'}
+          strokeOpacity={idx < value ? 1 : 0.5}
+          strokeWidth="3"
+          strokeDasharray={`${dash} ${c - dash}`}
+          strokeDashoffset={-idx * (dash + gap)}
+          transform="rotate(-90 15 15)"
+        />
+      ))}
+      <text x="15" y="15.5" textAnchor="middle" dominantBaseline="middle" fontSize="9.5" fontWeight="700" fill="var(--c-ink)">
+        {value}
+      </text>
+    </svg>
+  );
+}
 
 function Fact({ icon, label, date, place }: { icon: ReactNode; label: string; date?: string; place?: string }) {
   if (!date && !place) return null;
@@ -106,7 +142,24 @@ export function OverviewSection({ person, editing, readOnly, draft, onDraftChang
             <Field label="Burial date"><TextInput value={draft.burialDate} onChange={(e) => set('burialDate', e.target.value)} /></Field>
             <Field label="Burial place"><TextInput value={draft.burialPlace} onChange={(e) => set('burialPlace', e.target.value)} /></Field>
           </div>
-          <label className="flex items-center gap-2 text-sm text-ink-2"><input type="checkbox" checked={draft.deceased} onChange={(e) => set('deceased', e.target.checked)} />Mark as deceased</label>
+          <div className="grid grid-cols-2 gap-3">
+            <Field label="Confidence">
+              <select
+                className="w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm"
+                value={draft.confidence}
+                onChange={(e) => set('confidence', e.target.value)}
+              >
+                <option value="">Not rated</option>
+                {[10, 9, 8, 7, 6, 5, 4, 3, 2, 1].map((n) => (
+                  <option key={n} value={String(n)}>{n}/10 — {CONFIDENCE_LABELS[n]}</option>
+                ))}
+              </select>
+            </Field>
+            <label className="flex items-center gap-2 self-end pb-2 text-sm text-ink-2">
+              <input type="checkbox" checked={draft.deceased} onChange={(e) => set('deceased', e.target.checked)} />
+              Mark as deceased
+            </label>
+          </div>
           <Field label="Notes / biography"><TextArea value={draft.notes} onChange={(e) => set('notes', e.target.value)} /></Field>
           <div className="flex justify-end gap-2 pt-1">
             <Button type="button" onClick={onCancel}>Cancel</Button>
@@ -115,6 +168,15 @@ export function OverviewSection({ person, editing, readOnly, draft, onDraftChang
         </div>
       ) : (
         <>
+          {person.confidence !== undefined && (
+            <div className="mb-3 flex items-center gap-2.5 rounded-xl border border-line bg-surface-2/45 px-3 py-2">
+              <ConfidenceRing value={person.confidence} />
+              <div className="min-w-0">
+                <p className="text-[11px] font-medium uppercase tracking-wide text-ink-3">Confidence</p>
+                <p className="text-sm font-medium text-ink">{confidenceLabel(person.confidence)}</p>
+              </div>
+            </div>
+          )}
           <div className="grid grid-cols-2 gap-x-4">
             <Fact icon={<CalendarDays className="size-4" />} label="Born" date={person.birthDate} place={person.birthPlace} />
             <Fact icon={<CalendarDays className="size-4" />} label="Died" date={person.deathDate} place={person.deathPlace} />
@@ -122,7 +184,7 @@ export function OverviewSection({ person, editing, readOnly, draft, onDraftChang
           </div>
           {person.deceased && <p className="mt-2 inline-flex rounded-full bg-surface-2 px-2.5 py-1 text-xs text-ink-2">Recorded as deceased</p>}
           {person.notes && <p className="mt-3 whitespace-pre-wrap text-sm leading-6 text-ink-2">{person.notes}</p>}
-          {!person.birthDate && !person.birthPlace && !person.deathDate && !person.deathPlace && !person.burialDate && !person.burialPlace && !person.notes && !person.deceased && <p className="text-sm text-ink-3">No life details have been recorded.</p>}
+          {!person.confidence && !person.birthDate && !person.birthPlace && !person.deathDate && !person.deathPlace && !person.burialDate && !person.burialPlace && !person.notes && !person.deceased && <p className="text-sm text-ink-3">No life details have been recorded.</p>}
         </>
       )}
     </section>

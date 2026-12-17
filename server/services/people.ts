@@ -1,5 +1,6 @@
 import { and, eq, inArray, max, or } from 'drizzle-orm';
 import type { AddRelativeInput, FamilyInput, PersonInput, Sex } from '../../shared/types.js';
+import { parseConfidenceFromNotes } from '../../shared/confidence.js';
 import { parseYear } from '../../shared/dates.js';
 import type { Db, DbHandle } from '../db/client.js';
 import { schema } from '../db/client.js';
@@ -29,7 +30,9 @@ function insertPersonRow(db: Db, treeId: string, input: PersonInput, now = Date.
     suffix: input.suffix ?? null, nickname: input.nickname ?? null, sex: sexValue(input.sex),
     birthDate, birthPlace: input.birthPlace ?? null, birthYear: parseYear(birthDate) ?? null,
     deathDate, deathPlace, deathYear: parseYear(deathDate) ?? null, deceased: deceased ? 1 : 0,
-    burialDate, burialPlace, notes: input.notes ?? null, extra: '[]', createdAt: now, updatedAt: now,
+    burialDate, burialPlace,
+    confidence: input.confidence !== undefined ? input.confidence : parseConfidenceFromNotes(input.notes),
+    notes: input.notes ?? null, extra: '[]', createdAt: now, updatedAt: now,
   }).run();
   return id;
 }

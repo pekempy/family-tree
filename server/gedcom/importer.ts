@@ -3,6 +3,7 @@ import path from 'node:path';
 import { and, eq } from 'drizzle-orm';
 import type { GedNode, ImportMode, ImportResult, RawRecord } from '../../shared/types.js';
 import { parseYear } from '../../shared/dates.js';
+import { parseConfidenceFromNotes } from '../../shared/confidence.js';
 import { schema } from '../db/client.js';
 import type { DbHandle } from '../db/client.js';
 import { newId } from '../util/ids.js';
@@ -40,6 +41,7 @@ interface PersonData {
   deceased: number;
   burialDate: string | null;
   burialPlace: string | null;
+  confidence: number | null;
   notes: string | null;
   extra: GedNode[];
   events: EventData[];
@@ -129,6 +131,7 @@ interface ExistingPerson {
   deceased: number;
   burialDate: string | null;
   burialPlace: string | null;
+  confidence: number | null;
   notes: string | null;
   extra: string;
   createdAt: number;
@@ -403,6 +406,12 @@ function parseRecordTree(doc: GedcomDocument): ParsedTree {
       deceased: firstChild(record, 'DEAT') || firstChild(record, 'BURI') ? 1 : 0,
       burialDate: burial.date,
       burialPlace: burial.place,
+      confidence: (() => {
+        const raw = nodeValue(firstChild(record, '_CONF'));
+        const parsed = raw ? Number.parseInt(raw, 10) : NaN;
+        if (Number.isInteger(parsed) && parsed >= 1 && parsed <= 10) return parsed;
+        return parseConfidenceFromNotes(inlineNote(record, 'NOTE') ?? inlineNote(record, 'SNOTE'));
+      })(),
       notes: inlineNote(record, 'NOTE') ?? inlineNote(record, 'SNOTE'),
       extra: [],
       events: [],
@@ -426,7 +435,7 @@ function parseRecordTree(doc: GedcomDocument): ParsedTree {
           ...cleanNodesWithoutCitations(childrenOf(child), new Set(['DATE', 'PLAC', 'SOUR'])),
         ];
         if (extras.length || child.value !== undefined) person.extra.push({ tag: child.tag, ...(child.value !== undefined ? { value: child.value } : {}), ...(extras.length ? { children: extras } : {}) });
-      } else if (child.tag === 'NOTE' || child.tag === 'SNOTE' || child.tag === 'SEX' || child.tag === 'FAMS') {
+      } else if (child.tag === 'NOTE' || child.tag === 'SNOTE' || child.tag === 'SEX' || child.tag === 'FAMS' || child.tag === '_CONF') {
         collectNestedCitations(child, 'person', xref);
         const extras = cleanNodesWithoutCitations(childrenOf(child), new Set(['SOUR']));
         if (extras.length) person.extra.push({ tag: child.tag, children: extras });
@@ -893,6 +902,7 @@ function insertFreshTreeData(
       deceased: person.deceased,
       burialDate: person.burialDate,
       burialPlace: person.burialPlace,
+      confidence: person.confidence,
       notes: person.notes,
       extra: jsonExtra(person.extra),
       createdAt: now,
@@ -1101,8 +1111,9 @@ function mergeTreeData(
         deceased: incoming.deceased === 1 ? 1 : null,
         burialDate: incoming.burialDate,
         burialPlace: incoming.burialPlace,
+        confidence: incoming.confidence,
         notes: incoming.notes,
-      }, ['given', 'surname', 'prefix', 'suffix', 'nickname', 'sex', 'birthDate', 'birthPlace', 'birthYear', 'deathDate', 'deathPlace', 'deathYear', 'deceased', 'burialDate', 'burialPlace', 'notes']);
+      }, ['given', 'surname', 'prefix', 'suffix', 'nickname', 'sex', 'birthDate', 'birthPlace', 'birthYear', 'deathDate', 'deathPlace', 'deathYear', 'deceased', 'burialDate', 'burialPlace', 'confidence', 'notes']);
       const extra = unionExtra(match.extra, incoming.extra);
       if (scalar.changed || extra.changed) {
         personUpdates.push({ row: match, patch: scalar.patch, ...(extra.changed ? { extra: extra.value } : {}) });
@@ -1133,6 +1144,7 @@ function mergeTreeData(
       deceased: incoming.deceased,
       burialDate: incoming.burialDate,
       burialPlace: incoming.burialPlace,
+      confidence: incoming.confidence,
       notes: incoming.notes,
       extra: jsonExtra(incoming.extra),
       createdAt: now,

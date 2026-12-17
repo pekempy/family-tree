@@ -591,3 +591,42 @@ describe('recent updates (last 30 days)', () => {
     expect(sharedById.get(edited)?.nk).toEqual(['info']);
   });
 });
+
+describe('person confidence rating', () => {
+  it('auto-extracts confidence from notes, supports PATCH updates/clearing, and redacts on living shares', async () => {
+    const createRes = await app.inject({
+      method: 'POST',
+      url: `/api/trees/${treeId}/people`,
+      payload: { given: 'Stanley', surname: 'Watson', birthYear: 1930, deathDate: '2010', notes: 'Confidence: 9/10 (very high). Backed by civil records.' },
+    });
+    expect(createRes.statusCode).toBe(200);
+    const id = createRes.json().id;
+    expect(createRes.json().confidence).toBe(9);
+
+    const g1 = await app.inject({ url: `/api/trees/${treeId}/graph` });
+    expect(g1.json().people.find((p: { id: string; cf?: number }) => p.id === id)?.cf).toBe(9);
+
+    const bad = await app.inject({ method: 'PATCH', url: `/api/people/${id}`, payload: { confidence: 11 } });
+    expect(bad.statusCode).toBe(400);
+
+    const upd = await app.inject({ method: 'PATCH', url: `/api/people/${id}`, payload: { confidence: 7 } });
+    expect(upd.statusCode).toBe(200);
+    expect(upd.json().confidence).toBe(7);
+
+    // Living person with confidence is redacted on share
+    const livingRes = await app.inject({
+      method: 'POST',
+      url: `/api/trees/${treeId}/people`,
+      payload: { given: 'Living', surname: 'Relative', birthDate: '1995', confidence: 10 },
+    });
+    const livingId = livingRes.json().id;
+    const share = (await app.inject({ method: 'POST', url: `/api/trees/${treeId}/shares`, payload: { redactLiving: true } })).json();
+    const sharedGraph = await app.inject({ url: `/api/share/${share.token}/graph` });
+    expect(sharedGraph.json().people.find((p: { id: string; cf?: number }) => p.id === livingId)?.cf).toBeUndefined();
+    expect(sharedGraph.json().people.find((p: { id: string; cf?: number }) => p.id === id)?.cf).toBe(7);
+
+    const cleared = await app.inject({ method: 'PATCH', url: `/api/people/${id}`, payload: { confidence: null } });
+    expect(cleared.statusCode).toBe(200);
+    expect(cleared.json().confidence).toBeUndefined();
+  });
+});

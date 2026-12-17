@@ -29,6 +29,7 @@ export const personInputSchema = z.object({
   deceased: z.boolean().optional(),
   burialDate: optionalText(100),
   burialPlace: optionalText(500),
+  confidence: z.union([z.number().int().min(1).max(10), z.null()]).optional(),
   notes: optionalText(20_000),
 });
 

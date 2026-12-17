@@ -46,6 +46,7 @@ export function buildGraph(db: Db, treeId: string, redact?: ShareOptions, clock?
       ...(person.deathPlace ? { dp: person.deathPlace } : {}),
       ...(primaryMedia.has(person.id) ? { ph: primaryMedia.get(person.id)! } : {}),
       ...(person.deceased ? { dc: 1 as const } : {}),
+      ...(person.confidence !== null ? { cf: person.confidence } : {}),
       ...(recent ? { nu: recent.at, nk: recent.kinds } : {}),
     };
   });
