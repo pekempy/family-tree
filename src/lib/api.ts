@@ -1,5 +1,6 @@
 import type {
-  AddRelativeInput, BackupInfo, EventInput, FamilyInput, ImportMode, ImportResult, MediaDTO, Me,
+  AddRelativeInput, BackupInfo, DnaComparisonDTO, DnaKitSummary, DnaProfileDTO, DnaRsidLookup,
+  EventInput, FamilyInput, ImportMode, ImportResult, MediaDTO, Me,
   PersonDetail, PersonInput, ShareDTO, ShareMeta, ShareOptions, TreeGraph, TreeSummary,
 } from '@shared/types';
 
@@ -95,6 +96,18 @@ export const api = {
   createShare: (treeId: string, input: Partial<ShareOptions> & { label?: string }) => post<ShareDTO>(`/api/trees/${treeId}/shares`, input),
   updateShare: (token: string, input: Partial<ShareOptions> & { label?: string }) => patch<ShareDTO>(`/api/shares/${token}`, input),
   revokeShare: (token: string) => del<ShareDTO>(`/api/shares/${token}`),
+
+  // ------------------------------------------------------------ admin: DNA (never on shares)
+  personDna: (personId: string) => get<DnaProfileDTO | null>(`/api/people/${personId}/dna`),
+  uploadPersonDna: (personId: string, file: File) => {
+    const fd = new FormData();
+    fd.append('file', file);
+    return post<DnaProfileDTO>(`/api/people/${personId}/dna`, fd);
+  },
+  deletePersonDna: (personId: string) => del<{ ok: true }>(`/api/people/${personId}/dna`),
+  lookupPersonRsid: (personId: string, rsid: string) => get<DnaRsidLookup>(`/api/people/${personId}/dna/rsid/${encodeURIComponent(rsid)}`),
+  treeDnaKits: (treeId: string) => get<DnaKitSummary[]>(`/api/trees/${treeId}/dna`),
+  compareTreeDna: (treeId: string, a: string, b: string) => get<DnaComparisonDTO>(`/api/trees/${treeId}/dna/compare?a=${encodeURIComponent(a)}&b=${encodeURIComponent(b)}`),
 };
 
 /** Image URL for a media id, routed through the share endpoint when viewing a public link. */

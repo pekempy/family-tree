@@ -13,6 +13,7 @@ import { RelationBadge } from './person/RelationBadge';
 import { EventsSection } from './person/EventsSection';
 import { OverviewSection, toPersonDraft, toPersonInput, type PersonDraft } from './person/OverviewSection';
 import { RelationshipManager } from './person/RelationshipManager';
+import { DnaSection } from './person/DnaSection';
 import MediaGallery from './MediaGallery';
 
 export default function PersonDrawer() {
@@ -64,7 +65,13 @@ export default function PersonDrawer() {
 
   useEffect(() => {
     if (!drawerOpen) return;
-    const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape') { event.preventDefault(); close(); } };
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        if (document.querySelector('dialog[open]')) return;
+        event.preventDefault();
+        close();
+      }
+    };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [close, drawerOpen]);
@@ -164,6 +171,7 @@ export default function PersonDrawer() {
           {graph && <RelationshipManager person={detail} graph={graph} homeId={homeId} readOnly={readOnly} onChange={refreshDetail} selectPerson={selectPerson} />}
           <EventsSection person={detail} readOnly={readOnly} onChange={refreshDetail} />
           <section aria-labelledby="person-media-heading" className="border-b border-line py-5"><h3 id="person-media-heading" className="mb-3 font-serif text-lg font-semibold">Media{detail.media.length > 0 && <span className="ml-2 font-sans text-sm font-normal tabular-nums text-ink-3">{detail.media.length}</span>}</h3><MediaGallery person={detail} readOnly={readOnly} onChange={refreshDetail} /></section>
+          {!readOnly && <DnaSection person={detail} graph={graph} />}
           <section aria-labelledby="person-sources-heading" className="border-b border-line py-5"><h3 id="person-sources-heading" className="mb-3 font-serif text-lg font-semibold">Sources</h3>{detail.citations.length ? <ul className="space-y-2">{detail.citations.map((citation) => <li key={citation.id} className="rounded-lg bg-surface-2/55 px-3 py-2.5"><p className="text-sm font-medium text-ink">{citation.sourceTitle || citation.publication || 'Untitled source'}</p>{citation.page && <p className="mt-1 text-xs text-ink-2">Page {citation.page}</p>}{citation.author && <p className="mt-1 text-xs text-ink-3">{citation.author}</p>}{citation.context && <p className="mt-1 whitespace-pre-wrap text-xs leading-5 text-ink-3">{citation.context}</p>}</li>)}</ul> : <p className="text-sm text-ink-3">No sources attached.</p>}</section>
           {!readOnly && <section className="pt-6"><h3 className="font-serif text-lg font-semibold text-danger">Danger zone</h3><p className="mt-1 text-sm leading-5 text-ink-3">Deleting removes this person from the tree and permanently deletes their photos and documents.</p><Button type="button" variant="danger" className="mt-3" busy={busy} onClick={() => void deletePerson()}><Trash2 className="size-4" />Delete person</Button></section>}
         </>)}

@@ -130,3 +130,68 @@ button, input, select, textarea { font: inherit; color: inherit; }
 @keyframes fade { from { opacity: 0 } to { opacity: 1 } }
 @keyframes slide-in { from { transform: translateX(24px); opacity: 0 } to { transform: none; opacity: 1 } }
 @keyframes slide-up { from { transform: translateY(28px); opacity: 0 } to { transform: none; opacity: 1 } }
+
+/* Native <dialog> scroll containment and open-only flex layout */
+dialog.dna-dialog {
+  padding: 0;
+  color: var(--c-ink);
+  background: transparent;
+  max-width: none;
+  max-height: none;
+}
+dialog.dna-dialog[open] {
+  display: flex;
+  flex-direction: column;
+}
+dialog.dna-dialog:modal {
+  overscroll-behavior: contain;
+}
+dialog.dna-dialog::backdrop {
+  background: rgb(0 0 0 / 0.45);
+  backdrop-filter: blur(2px);
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+
+/* Native <details> smooth disclosure for opt-in health sections */
+details.dna-disclosure > summary {
+  list-style: none;
+  cursor: pointer;
+}
+details.dna-disclosure > summary::-webkit-details-marker {
+  display: none;
+}
+details.dna-disclosure > summary .dna-chevron {
+  transform: rotate(-90deg);
+}
+details.dna-disclosure[open] > summary .dna-chevron {
+  transform: rotate(0deg);
+}
+details.dna-disclosure::details-content {
+  interpolate-size: allow-keywords;
+  overflow: clip;
+  contain: layout;
+}
+details.dna-disclosure:not([open])::details-content {
+  block-size: 0;
+}
+@media (prefers-reduced-motion: no-preference) {
+  details.dna-disclosure > summary .dna-chevron {
+    transition: transform 0.2s ease;
+  }
+  details.dna-disclosure::details-content {
+    transition: block-size 0.25s ease, content-visibility 0.25s ease, display 0.25s ease;
+    transition-behavior: allow-discrete;
+  }
+}
+
+/* Tab selection indicator via border pseudo-element (WCAG 1.4.1: not color alone) */
+.dna-tab {
+  position: relative;
+}
+.dna-tab[aria-selected='true']::after {
+  content: '';
+  position: absolute;
+  inset: auto 0 0;
+  border-block-end: 2.5px solid var(--c-accent);
+}

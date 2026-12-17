@@ -285,3 +285,158 @@ export interface ApiError {
   error: string;
   message?: string;
 }
+
+// ---------------------------------------------------------------- DNA (admin only, never exposed on shares)
+
+export type DnaVendor = 'ancestry' | '23andme' | 'myheritage' | 'ftdna' | 'unknown';
+export type DnaMarkerCategory = 'ancestry' | 'trait' | 'health' | 'carrier' | 'pgx';
+export type DnaPopulation = 'AFR' | 'AMR' | 'EAS' | 'EUR' | 'SAS';
+
+export interface DnaChromStat {
+  chrom: string;
+  total: number;
+  called: number;
+  noCall: number;
+  het: number;
+  hetRate: number;
+}
+
+export interface DnaQcSummary {
+  vendor: DnaVendor;
+  build: string;
+  totalSnps: number;
+  calledSnps: number;
+  noCallSnps: number;
+  callRate: number;
+  autosomalSnps: number;
+  autosomalHetRate: number;
+  xTotal: number;
+  xCalled: number;
+  xHetRate: number | null;
+  yTotal: number;
+  yCalled: number;
+  yCallRate: number | null;
+  mtTotal: number;
+  mtCalled: number;
+  inferredSex: Sex;
+  inferredSexDetail: string;
+  flags: string[];
+  chroms: DnaChromStat[];
+}
+
+export interface DnaRohRun {
+  chrom: string;
+  start: number;
+  end: number;
+  lengthMb: number;
+  snps: number;
+  hetCount: number;
+}
+
+export interface DnaRohSummary {
+  runs: DnaRohRun[];
+  count: number;
+  totalMb: number;
+  longestMb: number;
+  fRoh: number;
+  interpretation: string;
+}
+
+export interface DnaMarkerCall {
+  rsid: string;
+  matchedRsid?: string;
+  category: DnaMarkerCategory;
+  gene: string;
+  label: string;
+  ref: string;
+  effect: string;
+  chrom?: string;
+  pos?: number;
+  genotype: string;
+  status: 'called' | 'no_call' | 'not_on_array' | 'mismatch';
+  effectCount?: number;
+  ploidy?: number;
+  flipped?: boolean;
+  interpretation: string;
+  note?: string;
+  freq?: Partial<Record<DnaPopulation, number>>;
+}
+
+export interface DnaComboCall {
+  id: string;
+  category: 'trait' | 'health';
+  title: string;
+  reading: string;
+  note: string;
+}
+
+export interface DnaReport {
+  qc: DnaQcSummary;
+  roh: DnaRohSummary;
+  markers: DnaMarkerCall[];
+  combos: DnaComboCall[];
+  analyzedAt: number;
+}
+
+export interface DnaProfileDTO {
+  id: string;
+  treeId: string;
+  personId: string;
+  vendor: DnaVendor;
+  build: string;
+  originalName?: string;
+  fileSize: number;
+  totalSnps: number;
+  calledSnps: number;
+  inferredSex: Sex;
+  report: DnaReport;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface DnaKitSummary {
+  personId: string;
+  personName: string;
+  sex: Sex;
+  vendor: DnaVendor;
+  totalSnps: number;
+  calledSnps: number;
+  inferredSex: Sex;
+  updatedAt: number;
+}
+
+export interface DnaRsidLookup {
+  rsid: string;
+  found: boolean;
+  chrom?: string;
+  pos?: number;
+  genotype?: string;
+  panel?: DnaMarkerCall;
+}
+
+export interface DnaSharedSegment {
+  chrom: string;
+  start: number;
+  end: number;
+  lengthMb: number;
+  cm: number;
+  snps: number;
+  ibd: 1 | 2;
+}
+
+export interface DnaComparisonDTO {
+  personAId: string;
+  personBId: string;
+  sharedSnps: number;
+  ibd0Rate: number;
+  ibd1Rate: number;
+  ibd2Rate: number;
+  totalCm: number;
+  ibd1Cm: number;
+  ibd2Cm: number;
+  largestSegmentCm: number;
+  segmentCount: number;
+  estimatedRelation: string;
+  segments: DnaSharedSegment[];
+  chromLengthsMb: Record<string, number>;
+}

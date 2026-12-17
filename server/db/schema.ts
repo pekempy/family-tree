@@ -1,4 +1,4 @@
-import { sqliteTable, text, integer, index, primaryKey } from 'drizzle-orm/sqlite-core';
+import { sqliteTable, text, integer, index, primaryKey, uniqueIndex } from 'drizzle-orm/sqlite-core';
 
 /**
  * All primary keys are opaque text ids generated with nanoid (see server/util/ids.ts).
@@ -211,4 +211,29 @@ export const auditLog = sqliteTable(
     createdAt: integer('created_at').notNull(),
   },
   (t) => [index('audit_tree_idx').on(t.treeId, t.createdAt)],
+);
+
+/** Admin-only local DNA kit analysis results. Raw gzipped file lives in <DATA_DIR>/dna/<filename>. */
+export const dnaProfiles = sqliteTable(
+  'dna_profiles',
+  {
+    id: text('id').primaryKey(),
+    treeId: text('tree_id').notNull().references(() => trees.id, { onDelete: 'cascade' }),
+    personId: text('person_id').notNull().references(() => people.id, { onDelete: 'cascade' }),
+    vendor: text('vendor').notNull(),
+    build: text('build').notNull().default('GRCh37'),
+    originalName: text('original_name'),
+    filename: text('filename').notNull(),
+    fileSize: integer('file_size').notNull(),
+    totalSnps: integer('total_snps').notNull(),
+    calledSnps: integer('called_snps').notNull(),
+    inferredSex: text('inferred_sex').notNull().default('U'),
+    reportJson: text('report_json').notNull(),
+    createdAt: integer('created_at').notNull(),
+    updatedAt: integer('updated_at').notNull(),
+  },
+  (t) => [
+    uniqueIndex('dna_person_uidx').on(t.personId),
+    index('dna_tree_idx').on(t.treeId),
+  ],
 );

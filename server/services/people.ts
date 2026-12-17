@@ -4,6 +4,7 @@ import { parseYear } from '../../shared/dates.js';
 import type { Db, DbHandle } from '../db/client.js';
 import { schema } from '../db/client.js';
 import { newId } from '../util/ids.js';
+import { deleteDnaFiles } from '../dna/service.js';
 import { deleteMediaFiles } from './media.js';
 
 export class PeopleServiceError extends Error {
@@ -201,6 +202,7 @@ export function deleteFamily(handle: DbHandle, familyId: string): string {
 export async function deletePerson(handle: DbHandle, personId: string): Promise<string> {
   let treeId = '';
   const removedFiles: string[] = [];
+  const removedDnaFiles: string[] = [];
   handle.sqlite.transaction(() => {
     const person = handle.db.select().from(schema.people).where(eq(schema.people.id, personId)).get();
     if (!person) throw new PeopleServiceError('Person not found', 404);
@@ -208,6 +210,9 @@ export async function deletePerson(handle: DbHandle, personId: string): Promise<
     const mediaRows = handle.db.select({ filename: schema.media.filename, thumbFilename: schema.media.thumbFilename })
       .from(schema.media).where(eq(schema.media.personId, personId)).all();
     for (const row of mediaRows) removedFiles.push(row.filename, row.thumbFilename);
+    const dnaRows = handle.db.select({ filename: schema.dnaProfiles.filename })
+      .from(schema.dnaProfiles).where(eq(schema.dnaProfiles.personId, personId)).all();
+    for (const row of dnaRows) removedDnaFiles.push(row.filename);
     const eventIds = handle.db.select({ id: schema.events.id }).from(schema.events).where(eq(schema.events.personId, personId)).all().map((row) => row.id);
     handle.db.delete(schema.citations).where(and(eq(schema.citations.ownerType, 'person'), eq(schema.citations.ownerId, personId))).run();
     if (eventIds.length) handle.db.delete(schema.citations).where(and(eq(schema.citations.ownerType, 'event'), inArray(schema.citations.ownerId, eventIds))).run();
@@ -222,5 +227,6 @@ export async function deletePerson(handle: DbHandle, personId: string): Promise<
     for (const familyId of affected) cleanupFamily(handle.db, familyId);
   })();
   await deleteMediaFiles(removedFiles);
+  await deleteDnaFiles(removedDnaFiles);
   return treeId;
 }

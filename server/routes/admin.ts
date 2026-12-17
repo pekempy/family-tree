@@ -17,6 +17,8 @@ import { buildPersonDetail } from '../services/detail.js';
 import { canBePrimary, normalizeTags, parseStoredTags } from '../../shared/media.js';
 import { deleteMediaFiles, ensurePrimary, InvalidMediaError, mediaDto, mediaFileFor, readMediaFile, storeMedia, type StoredMedia } from '../services/media.js';
 import { addFamilyChild, addRelative, createPerson, deleteFamily, deletePerson, unlinkFamilyChild, updateFamily } from '../services/people.js';
+import { comparePeopleDna, deleteDnaFiles, deletePersonDna, getPersonDna, listTreeDnaKits, lookupPersonRsid, storePersonDna } from '../dna/service.js';
+import { InvalidDnaFormatError } from '../dna/parser.js';
 import { ApiError, eventInputSchema, eventPatchSchema, familyInputSchema, mediaPatchSchema, optionalText, parseBody, personInputSchema, relativeInputSchema, shareInputSchema } from './common.js';
 
 interface AdminOptions { handle: DbHandle }
@@ -30,7 +32,7 @@ function runImport<T>(fn: () => T): T {
 
 const adminRoutes: FastifyPluginAsync<AdminOptions> = async (app, { handle }) => {
   const { db, sqlite } = handle;
-  const { trees, people, families, events, media, shares } = schema;
+  const { trees, people, families, events, media, shares, dnaProfiles } = schema;
   const required = (value: string | null | undefined, entity: string) => {
     if (!value) throw new ApiError(404, 'not_found', `${entity} not found`);
     return value;
@@ -395,8 +397,10 @@ const adminRoutes: FastifyPluginAsync<AdminOptions> = async (app, { handle }) =>
     if (!file) throw new ApiError(400, 'validation_error', 'A GEDCOM file is required');
     if (!mode) throw new ApiError(400, 'validation_error', 'Import mode must be overwrite or merge');
     let previousMedia: Array<{ filename: string; thumbFilename: string }> = [];
+    let previousDna: Array<{ filename: string }> = [];
     if (mode === 'overwrite') {
       previousMedia = db.select({ filename: media.filename, thumbFilename: media.thumbFilename }).from(media).where(eq(media.treeId, treeId)).all();
+      previousDna = db.select({ filename: dnaProfiles.filename }).from(dnaProfiles).where(eq(dnaProfiles.treeId, treeId)).all();
     }
     const result = runImport(() => importGedcom(handle, { data: file, mode, treeId, sourceFile: filename }));
     if (mode === 'overwrite') {
@@ -404,6 +408,8 @@ const adminRoutes: FastifyPluginAsync<AdminOptions> = async (app, { handle }) =>
         .flatMap((item) => [item.filename, item.thumbFilename]));
       const removed = previousMedia.flatMap((item) => [item.filename, item.thumbFilename]).filter((name) => !retained.has(name));
       await deleteMediaFiles(removed);
+      const retainedDna = new Set(db.select({ filename: dnaProfiles.filename }).from(dnaProfiles).where(eq(dnaProfiles.treeId, treeId)).all().map((item) => item.filename));
+      await deleteDnaFiles(previousDna.map((item) => item.filename).filter((name) => !retainedDna.has(name)));
     }
     touchTree(treeId);
     audit(db, request, { treeId, action: 'import', entityType: 'tree', entityId: treeId, detail: mode });
@@ -448,6 +454,75 @@ const adminRoutes: FastifyPluginAsync<AdminOptions> = async (app, { handle }) =>
       throw new ApiError(404, 'not_found', 'Backup not found');
     }
     return reply.type('application/octet-stream').header('Content-Disposition', `attachment; filename="${name}"`).send(fs.createReadStream(target));
+  });
+
+  // ------------------------------------------------------------ DNA (admin only, never exposed on shares)
+  app.get<{ Params: { id: string } }>('/api/people/:id/dna', async (request, reply) => {
+    required(personRow(request.params.id)?.id, 'Person');
+    const profile = getPersonDna(db, request.params.id);
+    reply.header('Cache-Control', 'private, no-store');
+    return profile;
+  });
+  app.post<{ Params: { id: string } }>('/api/people/:id/dna', async (request, reply) => {
+    const person = personRow(request.params.id);
+    if (!person) throw new ApiError(404, 'not_found', 'Person not found');
+    let file: Buffer | null = null;
+    let filename: string | null = null;
+    for await (const part of request.parts({ limits: { fileSize: config.maxDnaBytes, files: 1, fields: 5 } })) {
+      if (part.type === 'file' && part.fieldname === 'file') {
+        filename = path.basename(part.filename || 'dna.txt');
+        file = await part.toBuffer();
+        if (part.file.truncated || file.length > config.maxDnaBytes) {
+          throw new ApiError(413, 'payload_too_large', 'DNA file exceeds the size limit');
+        }
+      }
+    }
+    if (!file || !file.length) throw new ApiError(400, 'validation_error', 'A raw DNA file is required');
+    try {
+      const profile = await storePersonDna(handle, person, file, filename);
+      touchTree(person.treeId);
+      audit(db, request, { treeId: person.treeId, action: 'upload', entityType: 'dna', entityId: person.id, detail: `${profile.vendor} (${profile.totalSnps} SNPs)` });
+      reply.header('Cache-Control', 'private, no-store');
+      return profile;
+    } catch (error) {
+      if (error instanceof InvalidDnaFormatError) throw new ApiError(400, 'invalid_dna', error.message);
+      throw error;
+    }
+  });
+  app.delete<{ Params: { id: string } }>('/api/people/:id/dna', async (request) => {
+    const person = personRow(request.params.id);
+    if (!person) throw new ApiError(404, 'not_found', 'Person not found');
+    const treeId = await deletePersonDna(handle, person.id);
+    if (treeId) {
+      touchTree(treeId);
+      audit(db, request, { treeId, action: 'delete', entityType: 'dna', entityId: person.id });
+    }
+    return { ok: true as const };
+  });
+  app.get<{ Params: { id: string; rsid: string } }>('/api/people/:id/dna/rsid/:rsid', async (request, reply) => {
+    required(personRow(request.params.id)?.id, 'Person');
+    const rsid = request.params.rsid.trim();
+    if (!/^[A-Za-z0-9._-]{2,40}$/.test(rsid)) throw new ApiError(400, 'validation_error', 'Invalid rsID');
+    const result = await lookupPersonRsid(db, request.params.id, rsid);
+    if (!result) throw new ApiError(404, 'not_found', 'No DNA profile found for this person');
+    reply.header('Cache-Control', 'private, no-store');
+    return result;
+  });
+  app.get<{ Params: { id: string } }>('/api/trees/:id/dna', async (request, reply) => {
+    const treeId = ensureTree(request.params.id);
+    reply.header('Cache-Control', 'private, no-store');
+    return listTreeDnaKits(db, treeId);
+  });
+  app.get<{ Params: { id: string }; Querystring: { a?: string; b?: string } }>('/api/trees/:id/dna/compare', async (request, reply) => {
+    const treeId = ensureTree(request.params.id);
+    const a = request.query.a?.trim();
+    const b = request.query.b?.trim();
+    if (!a || !b) throw new ApiError(400, 'validation_error', 'Both query parameters a and b are required');
+    if (a === b) throw new ApiError(400, 'validation_error', 'Select two different people to compare');
+    const comparison = await comparePeopleDna(db, treeId, a, b);
+    if (!comparison) throw new ApiError(404, 'not_found', 'Both people must have uploaded DNA kits in this tree');
+    reply.header('Cache-Control', 'private, no-store');
+    return comparison;
   });
 };
 

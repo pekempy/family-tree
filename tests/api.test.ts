@@ -487,3 +487,71 @@ describe('audit trail', () => {
     expect(row?.action).toBe('create');
   });
 });
+
+describe('DNA routes (admin only)', () => {
+  function sampleDnaFile(allele: string): Buffer {
+    const lines = [
+      '#AncestryDNA raw data download',
+      'rsid\tchromosome\tposition\tallele1\tallele2',
+      `rs12913832\t15\t28365618\t${allele}\t${allele}`,
+    ];
+    for (let i = 0; i < 400; i++) {
+      lines.push(`rsS${i}\t1\t${1_000_000 + i * 50_000}\t${allele}\tG`);
+    }
+    return Buffer.from(lines.join('\n'), 'utf8');
+  }
+
+  it('uploads, inspects, looks up rsIDs, compares kits, cleans up files, and never exposes DNA on shares', async () => {
+    const p1 = insertPerson({ given: 'Alice', surname: 'Kemp', sex: 'F' });
+    const p2 = insertPerson({ given: 'Bob', surname: 'Kemp', sex: 'M' });
+
+    expect((await app.inject({ url: `/api/people/${p1}/dna` })).json()).toBeNull();
+
+    const up1 = multipart([{ name: 'file', filename: 'alice-dna.txt', contentType: 'text/plain', data: sampleDnaFile('A') }]);
+    const res1 = await app.inject({ method: 'POST', url: `/api/people/${p1}/dna`, payload: up1.payload, headers: up1.headers });
+    expect(res1.statusCode).toBe(200);
+    const dna1 = res1.json();
+    expect(dna1.vendor).toBe('ancestry');
+    expect(dna1.totalSnps).toBe(401);
+
+    const row1 = handle.db.select().from(schema.dnaProfiles).where(eq(schema.dnaProfiles.personId, p1)).get()!;
+    const diskPath1 = path.join(dataDir, 'dna', row1.filename);
+    expect(existsSync(diskPath1)).toBe(true);
+
+    // rsID lookup
+    const lookup = await app.inject({ url: `/api/people/${p1}/dna/rsid/rs12913832` });
+    expect(lookup.statusCode).toBe(200);
+    expect(lookup.json().genotype).toBe('AA');
+    expect(lookup.json().panel.gene).toBe('HERC2');
+
+    // Upload second kit & compare
+    const up2 = multipart([{ name: 'file', filename: 'bob-dna.txt', contentType: 'text/plain', data: sampleDnaFile('A') }]);
+    expect((await app.inject({ method: 'POST', url: `/api/people/${p2}/dna`, payload: up2.payload, headers: up2.headers })).statusCode).toBe(200);
+
+    const kits = await app.inject({ url: `/api/trees/${treeId}/dna` });
+    expect(kits.statusCode).toBe(200);
+    expect(kits.json()).toHaveLength(2);
+
+    const cmp = await app.inject({ url: `/api/trees/${treeId}/dna/compare?a=${p1}&b=${p2}` });
+    expect(cmp.statusCode).toBe(200);
+    expect(cmp.json().sharedSnps).toBe(401);
+    expect(cmp.json().totalCm).toBeGreaterThan(15);
+
+    // Public share exposes NO DNA routes or data
+    const share = (await app.inject({ method: 'POST', url: `/api/trees/${treeId}/shares`, payload: { redactLiving: false } })).json();
+    expect((await app.inject({ url: `/api/share/${share.token}/people/${p1}/dna` })).statusCode).toBe(404);
+    const sharedPerson = (await app.inject({ url: `/api/share/${share.token}/people/${p1}` })).json();
+    expect(sharedPerson.dna).toBeUndefined();
+
+    // Deleting DNA removes file from disk
+    expect((await app.inject({ method: 'DELETE', url: `/api/people/${p1}/dna` })).statusCode).toBe(200);
+    expect(existsSync(diskPath1)).toBe(false);
+
+    // Deleting person also deletes their stored DNA file
+    const row2 = handle.db.select().from(schema.dnaProfiles).where(eq(schema.dnaProfiles.personId, p2)).get()!;
+    const diskPath2 = path.join(dataDir, 'dna', row2.filename);
+    expect(existsSync(diskPath2)).toBe(true);
+    expect((await app.inject({ method: 'DELETE', url: `/api/people/${p2}` })).statusCode).toBe(200);
+    expect(existsSync(diskPath2)).toBe(false);
+  });
+});
