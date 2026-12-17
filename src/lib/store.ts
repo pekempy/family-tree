@@ -21,6 +21,10 @@ export interface ViewSettings {
   colorBranches: boolean;
   /** Show each person's 1..10 confidence ring at the top-left of cards. */
   showConfidence: boolean;
+  /** Fade out cards whose confidence rating falls outside [confidenceMin, confidenceMax]. */
+  filterConfidence: boolean;
+  confidenceMin: number;
+  confidenceMax: number;
   condensed: boolean;
   /** Options for condensed focus charts. */
   condense: Condense;
@@ -122,7 +126,7 @@ export const useApp = create<AppState>((set, get) => ({
   themeMode: (localStorage.getItem('ft-theme') as ThemeMode | null) ?? 'system',
   theme: document.documentElement.classList.contains('dark') ? 'dark' : 'light',
   font: (document.documentElement.dataset.font as FontId | undefined) ?? 'heirloom',
-  view: { mode: 'focus', chartKind: 'descendants', focusOrientation: 'vertical', ancestorDepth: 4, descendantDepth: 3, rootId: null, colorBranches: true, showConfidence: false, condensed: true, condense: DEFAULT_CONDENSE, ...savedView() },
+  view: { mode: 'focus', chartKind: 'descendants', focusOrientation: 'vertical', ancestorDepth: 4, descendantDepth: 3, rootId: null, colorBranches: true, showConfidence: false, filterConfidence: false, confidenceMin: 1, confidenceMax: 10, condensed: true, condense: DEFAULT_CONDENSE, ...savedView() },
   openBranches: new Set(),
   ancestorLineId: null,
   flyToId: null,

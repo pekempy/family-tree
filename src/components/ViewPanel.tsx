@@ -67,6 +67,14 @@ export default function ViewPanel() {
     [graph, ancRootId],
   );
   const activeAncValue = ancestorLineId && ancLines.some((l) => l.personId === ancestorLineId) ? ancestorLineId : '';
+  const confStats = useMemo(() => {
+    if (!graph) return { total: 0, matched: 0 };
+    let matched = 0;
+    for (const p of graph.people) {
+      if (p.cf !== undefined && p.cf >= view.confidenceMin && p.cf <= view.confidenceMax) matched++;
+    }
+    return { total: graph.people.length, matched };
+  }, [graph, view.confidenceMin, view.confidenceMax]);
 
   return (
     <div className={cx(
@@ -120,6 +128,81 @@ export default function ViewPanel() {
 
           <Toggle checked={view.colorBranches} onChange={(v) => setView({ colorBranches: v })} label="Colour branches" hint="Colour each ancestor line and each line of descent." />
           <Toggle checked={view.showConfidence} onChange={(v) => setView({ showConfidence: v })} label="Show confidence" hint="Show each person's 1–10 confidence ring at the top-left of their card." />
+          <Toggle checked={view.filterConfidence} onChange={(v) => setView({ filterConfidence: v })} label="Filter by confidence" hint="Fade out people outside the selected confidence range." />
+          {view.filterConfidence && (
+            <div className="space-y-2.5 rounded-xl bg-surface-2/60 p-3">
+              <div className="flex items-baseline justify-between gap-2 text-xs">
+                <span className="font-medium text-ink-2">
+                  Range: <span className="font-semibold tabular-nums text-ink">{view.confidenceMin === view.confidenceMax ? `${view.confidenceMin}/10` : `${view.confidenceMin}–${view.confidenceMax}/10`}</span>
+                </span>
+                <span className="tabular-nums text-[11px] text-ink-3">{confStats.matched} of {confStats.total}</span>
+              </div>
+              <div className="relative flex h-6 items-center">
+                <div className="h-1.5 w-full rounded-full bg-line" />
+                <div
+                  className="pointer-events-none absolute h-1.5 rounded-full bg-accent"
+                  style={{
+                    left: `${((view.confidenceMin - 1) / 9) * 100}%`,
+                    right: `${((10 - view.confidenceMax) / 9) * 100}%`,
+                  }}
+                />
+                <input
+                  type="range"
+                  min={1}
+                  max={10}
+                  step={1}
+                  value={view.confidenceMin}
+                  aria-label="Minimum confidence"
+                  onChange={(e) => {
+                    const next = Number(e.target.value);
+                    setView({ confidenceMin: Math.min(next, view.confidenceMax) });
+                  }}
+                  style={{ zIndex: view.confidenceMin >= 9 ? 2 : 1 }}
+                  className="dual-range absolute inset-0 w-full"
+                />
+                <input
+                  type="range"
+                  min={1}
+                  max={10}
+                  step={1}
+                  value={view.confidenceMax}
+                  aria-label="Maximum confidence"
+                  onChange={(e) => {
+                    const next = Number(e.target.value);
+                    setView({ confidenceMax: Math.max(next, view.confidenceMin) });
+                  }}
+                  style={{ zIndex: view.confidenceMin >= 9 ? 1 : 2 }}
+                  className="dual-range absolute inset-0 w-full"
+                />
+              </div>
+              <div className="flex justify-between text-[10px] tabular-nums text-ink-3">
+                <span>1</span><span>5</span><span>10</span>
+              </div>
+              <div className="flex flex-wrap gap-1 pt-0.5">
+                {([
+                  { label: 'High 8–10', min: 8, max: 10 },
+                  { label: 'Mid 5–7', min: 5, max: 7 },
+                  { label: 'Low 1–4', min: 1, max: 4 },
+                  { label: 'All', min: 1, max: 10 },
+                ] as const).map((preset) => {
+                  const active = view.confidenceMin === preset.min && view.confidenceMax === preset.max;
+                  return (
+                    <button
+                      key={preset.label}
+                      type="button"
+                      onClick={() => setView({ confidenceMin: preset.min, confidenceMax: preset.max })}
+                      className={cx(
+                        'rounded-md px-2 py-0.5 text-[11px] font-medium transition cursor-pointer',
+                        active ? 'bg-accent text-accent-ink' : 'bg-surface text-ink-2 border border-line hover:text-ink',
+                      )}
+                    >
+                      {preset.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
           {view.mode === 'focus' && (
             <Toggle checked={view.condensed} onChange={(v) => setView({ condensed: v })} label="Condensed" hint="Fold distant branches into +N badges; click one to open it." />
           )}

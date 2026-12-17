@@ -195,3 +195,46 @@ details.dna-disclosure:not([open])::details-content {
   inset: auto 0 0;
   border-block-end: 2.5px solid var(--c-accent);
 }
+
+/* Dual-thumb range slider for confidence filtering */
+.dual-range {
+  -webkit-appearance: none;
+  appearance: none;
+  pointer-events: none;
+  background: transparent;
+}
+.dual-range::-webkit-slider-runnable-track {
+  height: 6px;
+  background: transparent;
+}
+.dual-range::-moz-range-track {
+  height: 6px;
+  background: transparent;
+}
+.dual-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  pointer-events: auto;
+  width: 16px;
+  height: 16px;
+  margin-top: -5px;
+  border-radius: 9999px;
+  background: var(--c-accent);
+  border: 2px solid var(--c-surface);
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.35);
+  cursor: grab;
+}
+.dual-range::-moz-range-thumb {
+  pointer-events: auto;
+  width: 16px;
+  height: 16px;
+  border-radius: 9999px;
+  background: var(--c-accent);
+  border: 2px solid var(--c-surface);
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.35);
+  cursor: grab;
+}
+.dual-range:active::-webkit-slider-thumb,
+.dual-range:active::-moz-range-thumb {
+  cursor: grabbing;
+}

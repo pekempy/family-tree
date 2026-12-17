@@ -65,6 +65,7 @@ export class TreeRenderer {
   private selectedId: string | null = null;
   private homeId: string | null = null;
   private showConfidence = false;
+  private confidenceRange: { min: number; max: number } | null = null;
   private hoverIdx = -1;
   private fade = 1;
   private fadeStart = 0;
@@ -166,6 +167,21 @@ export class TreeRenderer {
     if (this.showConfidence === show) return;
     this.showConfidence = show;
     this.invalidate();
+  }
+
+  setConfidenceFilter(range: { min: number; max: number } | null) {
+    const prev = this.confidenceRange;
+    if (prev === null && range === null) return;
+    if (prev && range && prev.min === range.min && prev.max === range.max) return;
+    this.confidenceRange = range;
+    this.invalidate();
+  }
+
+  private isDimmedByConfidence(p: GraphPerson): boolean {
+    if (!this.confidenceRange) return false;
+    const cf = p.cf;
+    if (cf === undefined) return true;
+    return cf < this.confidenceRange.min || cf > this.confidenceRange.max;
   }
 
   resize(width: number, height: number) {
@@ -337,13 +353,14 @@ export class TreeRenderer {
     this.lastLod = lod;
 
     // ---- connectors (single batched path per style)
+    const edgeDim = this.confidenceRange ? 0.35 : 1;
     ctx.lineCap = 'butt';
     const e = l.edges;
     for (const g of l.edgeGroups) {
       const colored = g.branch >= 0;
       ctx.strokeStyle = colored ? pal.branch[g.branch] : pal.edge;
       ctx.lineWidth = colored ? Math.max(1.8 / z, 1.4) : Math.max(1.4 / z, 1);
-      ctx.globalAlpha = colored ? this.fade * 0.7 : this.fade;
+      ctx.globalAlpha = (colored ? this.fade * 0.7 : this.fade) * edgeDim;
       ctx.beginPath();
       for (let i = g.start; i < g.end; i += 4) {
         const x1 = e[i], y1 = e[i + 1], x2 = e[i + 2], y2 = e[i + 3];
@@ -354,7 +371,7 @@ export class TreeRenderer {
       ctx.stroke();
     }
     ctx.strokeStyle = pal.accent;
-    ctx.globalAlpha = this.fade * 0.8;
+    ctx.globalAlpha = this.fade * 0.8 * edgeDim;
     ctx.lineWidth = Math.max(2 / z, 1.6);
     ctx.beginPath();
     const c = l.coupleEdges;
@@ -377,16 +394,31 @@ export class TreeRenderer {
       vis.push(i);
     }
     this.visibleNodes = vis.length;
-    this.neutralVis.length = 0;
-    for (const b of this.branchVis) b.length = 0;
-    for (const i of vis) {
-      const br = nodes[i].branch;
-      if (br === undefined) this.neutralVis.push(i); else this.branchVis[br].push(i);
-    }
 
-    if (lod === 0) this.drawDots(vis, nodes, z);
-    else if (lod === 1) this.drawBlocks(vis, nodes);
-    else this.drawCards(vis, nodes, lod);
+    const renderPass = (subset: number[], alpha: number) => {
+      if (!subset.length) return;
+      ctx.globalAlpha = alpha;
+      this.neutralVis.length = 0;
+      for (const b of this.branchVis) b.length = 0;
+      for (const i of subset) {
+        const br = nodes[i].branch;
+        if (br === undefined) this.neutralVis.push(i); else this.branchVis[br].push(i);
+      }
+      if (lod === 0) this.drawDots(subset, nodes, z);
+      else if (lod === 1) this.drawBlocks(subset, nodes);
+      else this.drawCards(subset, nodes, lod);
+    };
+
+    if (this.confidenceRange) {
+      const dim: number[] = [];
+      const lit: number[] = [];
+      for (const i of vis) (this.isDimmedByConfidence(nodes[i].p) ? dim : lit).push(i);
+      renderPass(dim, this.fade * 0.14);
+      renderPass(lit, this.fade);
+    } else {
+      renderPass(vis, this.fade);
+    }
+    this.drawMarkers(vis, nodes, lod);
     this.pumpImages();
 
     ctx.globalAlpha = 1;
@@ -419,7 +451,6 @@ export class TreeRenderer {
       for (const i of list) { const n = nodes[i]; ctx.rect(n.x - w / 2, n.y - h / 2, w, h); }
       ctx.fill();
     }
-    this.drawMarkers(vis, nodes, 0);
   }
 
   /** Mid-far zoom: plain cards with a sex-coloured stripe; no text. */
@@ -461,7 +492,6 @@ export class TreeRenderer {
     if (this.cam.zoom * CARD_W >= 28) {
       for (const i of vis) { const n = nodes[i]; if (n.p.ph) this.drawAvatar(n, n.x - HALF_W + 56, n.y, 36); }
     }
-    this.drawMarkers(vis, nodes, 1);
   }
 
   /** Focus / selection / hover rings, shared by all LODs. */
@@ -600,7 +630,6 @@ export class TreeRenderer {
         ctx.fillText('shown elsewhere', left + textX, n.y + HALF_H - 5);
       }
     }
-    this.drawMarkers(vis, nodes, lod);
     this.drawHomeBadge(vis, nodes);
     this.drawRecentBadges(vis, nodes);
     if (this.showConfidence) this.drawConfidenceBadges(vis, nodes);
@@ -676,7 +705,7 @@ export class TreeRenderer {
       const cy = n.y - HALF_H - 2;
 
       // Solid disc backing so the ring reads crisply over the top-left corner of the card.
-      ctx.globalAlpha = 1;
+      ctx.globalAlpha = prevAlpha;
       ctx.fillStyle = pal.surface;
       ctx.beginPath();
       ctx.arc(cx, cy, outerR, 0, Math.PI * 2);
@@ -693,16 +722,16 @@ export class TreeRenderer {
         ctx.beginPath();
         ctx.arc(cx, cy, ringR, a0, a1);
         if (s < cf) {
-          ctx.globalAlpha = 1;
+          ctx.globalAlpha = prevAlpha;
           ctx.strokeStyle = fillColor;
         } else {
-          ctx.globalAlpha = 0.45;
+          ctx.globalAlpha = prevAlpha * 0.45;
           ctx.strokeStyle = pal.line;
         }
         ctx.stroke();
       }
 
-      ctx.globalAlpha = 1;
+      ctx.globalAlpha = prevAlpha;
       ctx.fillStyle = pal.ink;
       ctx.fillText(String(cf), cx, cy + 0.5);
     }
@@ -760,17 +789,18 @@ export class TreeRenderer {
       const s = Math.min(img.naturalWidth, img.naturalHeight) || 1;
       ctx.drawImage(img, (img.naturalWidth - s) / 2, (img.naturalHeight - s) / 2, s, s, cx - r, cy - r, r * 2, r * 2);
     } else {
+      const baseAlpha = ctx.globalAlpha;
       ctx.fillStyle = pal.surface2;
       ctx.fillRect(cx - r, cy - r, r * 2, r * 2);
       ctx.fillStyle = this.sexColor(n.p);
-      ctx.globalAlpha = this.fade * 0.9;
+      ctx.globalAlpha = baseAlpha * 0.9;
       ctx.font = `600 ${Math.round(r * 0.72)}px ${this.fontSerif}`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillText(initials(n.p), cx, cy + 1);
       ctx.textAlign = 'left';
       ctx.textBaseline = 'alphabetic';
-      ctx.globalAlpha = this.fade;
+      ctx.globalAlpha = baseAlpha;
     }
     ctx.restore();
     ctx.strokeStyle = pal.line;
