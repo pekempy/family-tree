@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowDown, ArrowUp, CalendarDays, ChevronRight, CircleAlert, Home, Trash2, UserRound, X } from 'lucide-react';
+import { ArrowDown, ArrowUp, CalendarDays, ChevronRight, CircleAlert, Home, Sparkles, Trash2, UserRound, X } from 'lucide-react';
+import { formatRelativeAge, recentKindLabel } from '@shared/recent';
 import type { PersonDetail } from '@shared/types';
 import { api, mediaUrl } from '../lib/api';
 import { useApp } from '../lib/store';
@@ -144,6 +145,17 @@ export default function PersonDrawer() {
           <IconButton label="Close person details" onClick={close}><X className="size-4" /></IconButton>
         </div>
         {detail && graphIndex && <RelationBadge relation={relation} homePerson={homePerson} peopleById={graphIndex.people} onSelect={(id) => selectPerson(id, { fly: true, focus: view.mode === 'focus', drawer: true })} />}
+        {detail && !detail.redacted && detail.recentKinds && detail.recentKinds.length > 0 && (
+          <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
+            {detail.recentKinds.map((kind) => (
+              <span key={kind} className="inline-flex items-center gap-1 rounded-full bg-ok/15 px-2 py-0.5 text-[11px] font-semibold text-ok">
+                <Sparkles className="size-3" aria-hidden="true" />
+                {recentKindLabel(kind)}
+              </span>
+            ))}
+            {detail.recentAt && <span className="text-[11px] text-ink-3">{formatRelativeAge(detail.recentAt)}</span>}
+          </div>
+        )}
         {detail && !detail.redacted && lineage && <LineageSummary above={lineage.above} below={lineage.below} />}
         {detail && <div className="mt-4 flex flex-wrap gap-2">
           {/* On a phone the record covers the chart, so these actions close it to show the result. */}

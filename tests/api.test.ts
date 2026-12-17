@@ -555,3 +555,39 @@ describe('DNA routes (admin only)', () => {
     expect(existsSync(diskPath2)).toBe(false);
   });
 });
+
+describe('recent updates (last 30 days)', () => {
+  it('tags recent photos, edits, and new relatives while ignoring bulk imports and respecting share privacy', async () => {
+    const now = Date.now();
+    const old = now - 60 * 24 * 60 * 60 * 1000;
+    // Simulate bulk import of 25 people created at the same timestamp inside the 30-day window
+    const bulkIds: string[] = [];
+    for (let i = 0; i < 25; i++) {
+      bulkIds.push(insertPerson({ given: `Bulk${i}`, surname: 'Import', birthYear: 1850, deceased: 1, createdAt: now - 5_000, updatedAt: now - 5_000 }));
+    }
+    const edited = insertPerson({ given: 'Edited', surname: 'Elder', birthYear: 1880, deceased: 1, createdAt: old, updatedAt: now - 2_000 });
+    const withPhoto = insertPerson({ given: 'Photo', surname: 'Elder', birthYear: 1890, deceased: 1, createdAt: old, updatedAt: old });
+    insertMedia(withPhoto, { createdAt: now - 1_000 });
+    const livingRecent = insertPerson({ given: 'Living', surname: 'Junior', birthYear: 2005, createdAt: now - 30_000, updatedAt: now - 30_000 });
+
+    const graphRes = await app.inject({ url: `/api/trees/${treeId}/graph` });
+    const byId = new Map<string, { nu?: number; nk?: string[] }>(graphRes.json().people.map((p: { id: string; nu?: number; nk?: string[] }) => [p.id, p]));
+
+    expect(byId.get(bulkIds[0])?.nk).toBeUndefined();
+    expect(byId.get(edited)?.nk).toEqual(['info']);
+    expect(byId.get(withPhoto)?.nk).toEqual(['photo']);
+    expect(byId.get(livingRecent)?.nk).toEqual(['person']);
+
+    const detailRes = await app.inject({ url: `/api/people/${withPhoto}` });
+    expect(detailRes.json().recentKinds).toEqual(['photo']);
+    expect(typeof detailRes.json().media[0].createdAt).toBe('number');
+
+    // Share with hidePhotos + redactLiving strips photo tag and living person's activity
+    const share = (await app.inject({ method: 'POST', url: `/api/trees/${treeId}/shares`, payload: { redactLiving: true, hidePhotos: true } })).json();
+    const sharedGraph = await app.inject({ url: `/api/share/${share.token}/graph` });
+    const sharedById = new Map<string, { nu?: number; nk?: string[] }>(sharedGraph.json().people.map((p: { id: string; nu?: number; nk?: string[] }) => [p.id, p]));
+    expect(sharedById.get(withPhoto)?.nk).toBeUndefined();
+    expect(sharedById.get(livingRecent)?.nk).toBeUndefined();
+    expect(sharedById.get(edited)?.nk).toEqual(['info']);
+  });
+});

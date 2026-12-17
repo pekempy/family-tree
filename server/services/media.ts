@@ -135,6 +135,7 @@ export function mediaDto(item: MediaRow): MediaDTO {
     ...(item.originalName ? { fileName: item.originalName } : {}),
     isPrimary: Boolean(item.isPrimary),
     sortOrder: item.sortOrder,
+    createdAt: item.createdAt,
   };
 }
 

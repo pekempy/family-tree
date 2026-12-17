@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ChangeEvent, type DragEvent, type RefObject } from 'react';
 import { ChevronLeft, ChevronRight, Download, FilePlus2, FileText, ImageIcon, MoreHorizontal, Pencil, Star, Trash2, X } from 'lucide-react';
 import { canBePrimary, isDocumentMedia } from '@shared/media';
+import { isWithinRecentWindow } from '@shared/recent';
 import type { MediaDTO, PersonDetail } from '@shared/types';
 import { api, mediaUrl } from '../lib/api';
 import { fmtDate, humanSize } from '../lib/format';
@@ -211,8 +212,11 @@ function MediaTile({ media, index, onOpen, readOnly, onChange, onError }: { medi
         ? <span className="flex size-full flex-col items-center justify-center gap-2 bg-surface-2 p-3 text-ink-3"><FileText className="size-9" aria-hidden="true" /><span className="line-clamp-2 break-all text-center text-[11px] leading-4 text-ink-2">{media.fileName ?? 'document.pdf'}</span></span>
         : <img src={mediaUrl(media.id, 'thumb')} alt={media.caption || ''} loading="lazy" className="size-full object-cover transition group-hover:scale-[1.02]" />}
     </button>
-    {media.isPrimary && <span className="absolute left-2 top-2 inline-flex items-center gap-1 rounded-full bg-surface/90 px-2 py-1 text-[10px] font-medium text-ink shadow-sm"><Star className="size-3 fill-current text-accent" />Profile</span>}
-    {pdf && <span className="absolute left-2 top-2 rounded-full bg-surface/90 px-2 py-1 text-[10px] font-semibold tracking-wide text-ink-2 shadow-sm">PDF</span>}
+    <div className="pointer-events-none absolute left-2 top-2 flex flex-wrap items-center gap-1">
+      {media.isPrimary && <span className="inline-flex items-center gap-1 rounded-full bg-surface/90 px-2 py-1 text-[10px] font-medium text-ink shadow-sm"><Star className="size-3 fill-current text-accent" />Profile</span>}
+      {pdf && <span className="rounded-full bg-surface/90 px-2 py-1 text-[10px] font-semibold tracking-wide text-ink-2 shadow-sm">PDF</span>}
+      {isWithinRecentWindow(media.createdAt) && <span className="rounded-full bg-ok px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-accent-ink shadow-sm">New</span>}
+    </div>
     {!readOnly && <details className="absolute right-2 top-2">
       <summary className="grid size-8 cursor-pointer list-none place-items-center rounded-full bg-surface/90 text-ink shadow-sm hover:bg-surface" aria-label={`Actions for ${name}`}><MoreHorizontal className="size-4" /></summary>
       <div className="absolute right-0 top-9 z-10 w-48 rounded-xl border border-line bg-surface p-2 shadow-card">

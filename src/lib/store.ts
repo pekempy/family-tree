@@ -28,7 +28,7 @@ export type ThemeMode = 'light' | 'dark' | 'system';
 export type FontId = 'heirloom' | 'classic' | 'modern' | 'editorial' | 'system';
 export const FONT_IDS: FontId[] = ['heirloom', 'classic', 'modern', 'editorial', 'system'];
 
-export type ModalKind = null | 'settings' | 'import' | 'share' | 'backups' | 'newPerson';
+export type ModalKind = null | 'settings' | 'import' | 'share' | 'backups' | 'newPerson' | 'whatsNew';
 
 interface AppState {
   me: Me | null;

@@ -122,6 +122,7 @@ export function addRelative(handle: DbHandle, basePersonId: string, input: AddRe
       familyId: target.id, personId: otherId, sortOrder: (orderRow?.value ?? -1) + 1, relation: null,
     }).onConflictDoNothing().run();
   })();
+  handle.db.update(schema.people).set({ updatedAt: Date.now() }).where(eq(schema.people.id, basePersonId)).run();
   return treeId;
 }
 

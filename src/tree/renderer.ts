@@ -1,4 +1,5 @@
 import { formatGedDate } from '@shared/dates';
+import { primaryRecentLabel } from '@shared/recent';
 import type { GraphPerson } from '@shared/types';
 import { mediaUrl } from '../lib/api';
 import { BADGE_H, BADGE_W, BRANCH_COUNT, CARD_H, CARD_W, badgeCenter, type Layout, type LayoutNode } from './layout';
@@ -25,7 +26,7 @@ export interface FrameStats { frames: number; avgMs: number; p95Ms: number; maxM
 
 interface Palette {
   bg: string; surface: string; surface2: string; line: string; ink: string; ink2: string; ink3: string;
-  accent: string; accentInk: string; male: string; female: string; unknown: string; edge: string; focus: string;
+  accent: string; accentInk: string; male: string; female: string; unknown: string; edge: string; focus: string; ok: string;
   /** Branch colours, indexed by LayoutNode.branch. */
   branch: string[];
 }
@@ -594,6 +595,7 @@ export class TreeRenderer {
     }
     this.drawMarkers(vis, nodes, lod);
     this.drawHomeBadge(vis, nodes);
+    this.drawRecentBadges(vis, nodes);
     this.drawBadges(vis, nodes);
   }
 
@@ -616,6 +618,30 @@ export class TreeRenderer {
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillText('Home', bx + bw / 2, by + bh / 2 + 0.5);
+    }
+  }
+
+  private drawRecentBadges(vis: number[], nodes: LayoutNode[]) {
+    const { ctx, pal } = this;
+    ctx.font = `600 10px ${this.fontSans}`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    const bh = 18;
+    for (const i of vis) {
+      const n = nodes[i];
+      if (n.dup) continue;
+      const label = primaryRecentLabel(n.p.nk);
+      if (!label) continue;
+      const bw = Math.max(38, Math.ceil(ctx.measureText(label).width) + 14);
+      const homeOffset = n.id === this.homeId ? 48 : 0;
+      const bx = n.x + HALF_W - bw - 8 - homeOffset;
+      const by = n.y - HALF_H - bh / 2;
+      ctx.fillStyle = pal.ok;
+      ctx.beginPath();
+      ctx.roundRect(bx, by, bw, bh, bh / 2);
+      ctx.fill();
+      ctx.fillStyle = pal.accentInk;
+      ctx.fillText(label, bx + bw / 2, by + bh / 2 + 0.5);
     }
   }
 
@@ -753,7 +779,7 @@ export class TreeRenderer {
     this.pal = {
       bg: v('--c-bg'), surface: v('--c-surface'), surface2: v('--c-surface-2'), line: v('--c-line'),
       ink: v('--c-ink'), ink2: v('--c-ink-2'), ink3: v('--c-ink-3'), accent: v('--c-accent'), accentInk: v('--c-accent-ink'),
-      male: v('--c-male'), female: v('--c-female'), unknown: v('--c-unknown'), edge: v('--c-edge'), focus: v('--c-focus'),
+      male: v('--c-male'), female: v('--c-female'), unknown: v('--c-unknown'), edge: v('--c-edge'), focus: v('--c-focus'), ok: v('--c-ok') || '#4f7a49',
       branch: Array.from({ length: BRANCH_COUNT }, (_, i) => v(`--c-b${i}`)),
     };
   }

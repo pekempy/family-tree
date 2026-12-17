@@ -11,6 +11,7 @@ import PersonPeek from './components/PersonPeek';
 import ImportModal from './components/ImportModal';
 import SettingsModal from './components/SettingsModal';
 import NewPersonModal from './components/NewPersonModal';
+import WhatsNewModal from './components/WhatsNewModal';
 import { Button } from './components/ui';
 
 const shareMatch = /^\/share\/([A-Za-z0-9_-]+)\/?$/.exec(location.pathname);
@@ -58,6 +59,7 @@ export default function App() {
         <PersonPeek />
       </main>
       {loading && !graph && <div className="pointer-events-none fixed inset-0 grid place-items-center bg-bg text-sm text-ink-3">Loading family tree…</div>}
+      <WhatsNewModal />
       {!readOnly && (<><ImportModal /><SettingsModal /><NewPersonModal /></>)}
     </div>
   );

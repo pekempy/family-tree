@@ -195,6 +195,7 @@ const adminRoutes: FastifyPluginAsync<AdminOptions> = async (app, { handle }) =>
       date: input.date ?? null, year: parseYear(input.date) ?? null, place: input.place ?? null, note: input.note ?? null,
       sortOrder: (last?.value ?? -1) + 1, extra: '[]',
     }).run();
+    db.update(people).set({ updatedAt: Date.now() }).where(eq(people.id, owner.id)).run();
     touchTree(owner.treeId);
     audit(db, request, { treeId: owner.treeId, action: 'create', entityType: 'event', entityId: id });
     return buildPersonDetail(db, owner.id);
@@ -211,7 +212,10 @@ const adminRoutes: FastifyPluginAsync<AdminOptions> = async (app, { handle }) =>
     if (input.place !== undefined) patch.place = input.place;
     if (input.note !== undefined) patch.note = input.note;
     if (input.date !== undefined) patch.year = parseYear(input.date) ?? null;
-    if (Object.keys(patch).length) db.update(events).set(patch).where(eq(events.id, event.id)).run();
+    if (Object.keys(patch).length) {
+      db.update(events).set(patch).where(eq(events.id, event.id)).run();
+      db.update(people).set({ updatedAt: Date.now() }).where(eq(people.id, event.personId)).run();
+    }
     touchTree(event.treeId);
     audit(db, request, { treeId: event.treeId, action: 'update', entityType: 'event', entityId: event.id });
     return buildPersonDetail(db, event.personId);

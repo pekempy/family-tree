@@ -4,6 +4,8 @@
 
 export type Sex = 'M' | 'F' | 'U';
 
+export type RecentUpdateKind = 'photo' | 'doc' | 'person' | 'info' | 'dna';
+
 /** A raw GEDCOM node preserved verbatim for round-tripping (custom tags, unmodelled substructures). */
 export interface GedNode {
   tag: string;
@@ -42,6 +44,10 @@ export interface GraphPerson {
   dc?: 1;
   /** 1 = redacted as living (share view only). */
   lv?: 1;
+  /** Epoch ms of most recent addition/edit within the last 30 days. */
+  nu?: number;
+  /** Categories of recent activity within the last 30 days. */
+  nk?: RecentUpdateKind[];
 }
 
 export interface GraphFamily {
@@ -108,6 +114,8 @@ export interface MediaDTO {
   fileName?: string;
   isPrimary: boolean;
   sortOrder: number;
+  /** Upload timestamp (epoch ms). */
+  createdAt?: number;
 }
 
 /** A family the person belongs to as a child. */
@@ -157,6 +165,10 @@ export interface PersonDetail {
   siblings: PersonRef[];
   /** Share view only: person is redacted as living; most fields are blank. */
   redacted?: boolean;
+  /** Epoch ms of most recent addition/edit within the last 30 days. */
+  recentAt?: number;
+  /** Categories of recent activity within the last 30 days. */
+  recentKinds?: RecentUpdateKind[];
 }
 
 /** Editable scalar fields of a person (PATCH / POST body). All optional on PATCH; null clears. */

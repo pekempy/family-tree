@@ -4,6 +4,7 @@ import { schema } from '../db/client.js';
 import type { CitationDTO, EventDTO, MediaDTO, PersonDetail, PersonRef, ShareOptions } from '../../shared/types.js';
 import { mediaDto } from './media.js';
 import { livingSet, redactDetail, type PrivacyClock } from './privacy.js';
+import { computeTreeRecentActivity } from './recent.js';
 
 const EVENT_LABELS: Record<string, string> = {
   RESI: 'Residence', CENS: 'Census', BAPM: 'Baptism', CHR: 'Christening', OCCU: 'Occupation',
@@ -114,6 +115,8 @@ export function buildPersonDetail(db: Db, personId: string, redact?: ShareOption
     ...(citation.context ? { context: citation.context } : {}),
   }));
 
+  const recent = computeTreeRecentActivity(db, person.treeId, { now: clock?.().getTime(), redact }).get(person.id);
+
   const detail: PersonDetail = {
     id: person.id,
     treeId: person.treeId,
@@ -138,6 +141,7 @@ export function buildPersonDetail(db: Db, personId: string, redact?: ShareOption
     parents: parentDtos,
     families: spouseDtos,
     siblings: [...siblingIds].map((id) => refMap.get(id)).filter((item): item is PersonRef => Boolean(item)),
+    ...(recent ? { recentAt: recent.at, recentKinds: recent.kinds } : {}),
   };
   if (redact) redactDetail(detail, redact, redact.redactLiving ? livingSet(db, person.treeId, clock) : new Set<string>());
   return detail;

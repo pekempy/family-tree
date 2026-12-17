@@ -1,4 +1,4 @@
-import { Eye, Home, Moon, Monitor, Plus, Settings, Sun, TreePine } from 'lucide-react';
+import { Eye, Home, Moon, Monitor, Plus, Settings, Sparkles, Sun, TreePine } from 'lucide-react';
 import { useApp } from '../lib/store';
 import { Button, IconButton } from './ui';
 import Search from './Search';
@@ -18,6 +18,7 @@ export default function TopBar() {
   const loadGraph = useApp((s) => s.loadGraph);
   const treeId = useApp((s) => s.treeId);
   const homePerson = homeId ? graph?.people.find((p) => p.id === homeId) : undefined;
+  const recentCount = graph ? graph.people.filter((p) => p.nk && p.nk.length > 0).length : 0;
 
   const goHome = () => {
     if (!homePerson) return;
@@ -46,6 +47,21 @@ export default function TopBar() {
 
       <div className="flex shrink-0 items-center sm:gap-0.5">
         {readOnly && <span className="mr-1 hidden items-center gap-1.5 rounded-full bg-surface-2 px-2.5 py-1 text-xs font-medium text-ink-2 sm:inline-flex"><Eye className="size-3.5" aria-hidden="true" />Shared view</span>}
+        {recentCount > 0 && (
+          <Button
+            type="button"
+            variant="secondary"
+            title={`${recentCount} people updated in the last 30 days`}
+            onClick={() => openModal('whatsNew')}
+            className="mr-1 h-9 px-2.5 py-1.5 text-xs max-sm:size-11 max-sm:px-0 sm:px-3"
+          >
+            <Sparkles className="size-4 shrink-0 text-ok" aria-hidden="true" />
+            <span className="max-sm:sr-only">New</span>
+            <span className="rounded-full bg-ok/15 px-1.5 py-0.5 text-[11px] font-semibold tabular-nums text-ok max-sm:sr-only">
+              {recentCount}
+            </span>
+          </Button>
+        )}
         {homePerson && (
           <Button
             type="button"

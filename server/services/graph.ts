@@ -4,6 +4,7 @@ import type { Db } from '../db/client.js';
 import { schema } from '../db/client.js';
 import type { GraphFamily, GraphPerson, ShareOptions, TreeGraph } from '../../shared/types.js';
 import { livingSet, redactGraph, type PrivacyClock } from './privacy.js';
+import { computeTreeRecentActivity } from './recent.js';
 
 export function buildGraph(db: Db, treeId: string, redact?: ShareOptions, clock?: PrivacyClock): TreeGraph {
   const { trees, people, families, familyChildren, media } = schema;
@@ -26,8 +27,11 @@ export function buildGraph(db: Db, treeId: string, redact?: ShareOptions, clock?
     if (!children) childrenByFamily.set(child.familyId, children = []);
     children.push(child.personId);
   }
+  const recentMap = computeTreeRecentActivity(db, treeId, { now: clock?.().getTime(), redact });
+
   const graphPeople: GraphPerson[] = peopleRows.map((person) => {
     const name = [person.given, person.surname].filter(Boolean).join(' ').trim();
+    const recent = recentMap.get(person.id);
     return {
       id: person.id,
       n: name || person.nickname || 'Unknown',
@@ -42,6 +46,7 @@ export function buildGraph(db: Db, treeId: string, redact?: ShareOptions, clock?
       ...(person.deathPlace ? { dp: person.deathPlace } : {}),
       ...(primaryMedia.has(person.id) ? { ph: primaryMedia.get(person.id)! } : {}),
       ...(person.deceased ? { dc: 1 as const } : {}),
+      ...(recent ? { nu: recent.at, nk: recent.kinds } : {}),
     };
   });
   const graphFamilies: GraphFamily[] = familyRows.map((family) => ({
