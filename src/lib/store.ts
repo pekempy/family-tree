@@ -51,8 +51,12 @@ interface AppState {
   view: ViewSettings;
   /** Folded branches the user has expanded (see LayoutParams.open). */
   openBranches: ReadonlySet<string>;
+  /** Optional grandparent person id to isolate a single ancestor line. */
+  ancestorLineId: string | null;
   toggleBranch: (key: string) => void;
   foldAllBranches: () => void;
+  setAncestorLine: (personId: string | null) => void;
+  toggleAncestorLine: (personId: string) => void;
   /** Camera request counter: increments whenever UI wants the canvas to fly to `flyToId`. */
   flyToId: string | null;
   flyNonce: number;
@@ -118,6 +122,7 @@ export const useApp = create<AppState>((set, get) => ({
   font: (document.documentElement.dataset.font as FontId | undefined) ?? 'heirloom',
   view: { mode: 'focus', chartKind: 'descendants', focusOrientation: 'vertical', ancestorDepth: 4, descendantDepth: 3, rootId: null, colorBranches: true, condensed: true, condense: DEFAULT_CONDENSE, ...savedView() },
   openBranches: new Set(),
+  ancestorLineId: null,
   flyToId: null,
   flyNonce: 0,
 
@@ -154,6 +159,7 @@ export const useApp = create<AppState>((set, get) => ({
     set({
       graph, treeId: graph.tree.id, loading: false, error: null, homeId,
       focusId: exists ? prevFocus : homeId,
+      ancestorLineId: null,
     });
   },
 
@@ -177,25 +183,46 @@ export const useApp = create<AppState>((set, get) => ({
 
   selectPerson(id, opts) {
     const o = { focus: false, fly: false, drawer: true, ...opts };
-    set((s) => ({
-      selectedId: id,
-      drawerOpen: id ? o.drawer : false,
-      focusId: id && o.focus ? id : s.focusId,
-      flyToId: id && o.fly ? id : s.flyToId,
-      flyNonce: id && o.fly ? s.flyNonce + 1 : s.flyNonce,
-    }));
+    set((s) => {
+      const nextFocus = id && o.focus ? id : s.focusId;
+      const focusChanged = nextFocus !== s.focusId;
+      // Centering on a person clears any pinned pedigree/descendant root and resets the ancestor-line filter to them.
+      const clearPinnedRoot = Boolean(id && o.focus && s.view.rootId && s.view.rootId !== '*');
+      const nextView = clearPinnedRoot ? { ...s.view, rootId: null } : s.view;
+      if (clearPinnedRoot) localStorage.setItem('ft-view', JSON.stringify(nextView));
+      return {
+        selectedId: id,
+        drawerOpen: id ? o.drawer : false,
+        focusId: nextFocus,
+        view: nextView,
+        ancestorLineId: focusChanged || clearPinnedRoot ? null : s.ancestorLineId,
+        flyToId: id && o.fly ? id : s.flyToId,
+        flyNonce: id && o.fly ? s.flyNonce + 1 : s.flyNonce,
+      };
+    });
   },
 
   closeDrawer: () => set({ drawerOpen: false }),
   openModal: (modal) => set({ modal }),
 
   setView(patch) {
-    const view = { ...get().view, ...patch };
+    const prev = get().view;
+    const view = { ...prev, ...patch };
     localStorage.setItem('ft-view', JSON.stringify(view));
-    set({ view });
+    const resetLine = patch.rootId !== undefined && patch.rootId !== prev.rootId;
+    set(resetLine ? { view, ancestorLineId: null } : { view });
   },
 
   foldAllBranches: () => set({ openBranches: new Set() }),
+  setAncestorLine: (ancestorLineId) => set((s) => {
+    if (ancestorLineId && s.view.ancestorDepth < 2) {
+      const view = { ...s.view, ancestorDepth: 4 };
+      localStorage.setItem('ft-view', JSON.stringify(view));
+      return { ancestorLineId, view };
+    }
+    return { ancestorLineId };
+  }),
+  toggleAncestorLine: (personId) => set((s) => ({ ancestorLineId: s.ancestorLineId === personId ? null : personId })),
 
   toggleBranch(key) {
     const next = new Set(get().openBranches);

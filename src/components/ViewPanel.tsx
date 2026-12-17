@@ -1,7 +1,7 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { ArrowDownUp, ArrowLeftRight, ChevronDown, GitFork, Network, SlidersHorizontal, X } from 'lucide-react';
 import { useApp, type ViewMode } from '../lib/store';
-import { ALL_GENERATIONS, type Condense } from '../tree/layout';
+import { ALL_GENERATIONS, ancestorLinesFor, indexOf, type Condense } from '../tree/layout';
 import { IconButton, Segmented, Select, Toggle, cx, useIsMobile } from './ui';
 
 const MODES: { value: ViewMode; label: string; icon: typeof Network; title: string }[] = [
@@ -44,6 +44,8 @@ export default function ViewPanel() {
   const focusId = useApp((s) => s.focusId);
   const openCount = useApp((s) => s.openBranches.size);
   const foldAll = useApp((s) => s.foldAllBranches);
+  const ancestorLineId = useApp((s) => s.ancestorLineId);
+  const setAncestorLine = useApp((s) => s.setAncestorLine);
   const setCondense = (patch: Partial<Condense>) => setView({ condense: { ...view.condense, ...patch } });
   const [open, setOpen] = useState(() => window.innerWidth >= 900);
   const mobile = useIsMobile();
@@ -59,6 +61,12 @@ export default function ViewPanel() {
   const focusPerson = focusId ? graph?.people.find((p) => p.id === focusId) : undefined;
   const showAnc = view.mode === 'focus' || view.chartKind === 'pedigree';
   const showDesc = view.mode === 'focus' || view.chartKind === 'descendants';
+  const ancRootId = view.mode === 'focus' ? focusId : (view.rootId && view.rootId !== '*' ? view.rootId : focusId);
+  const ancLines = useMemo(
+    () => (graph && ancRootId ? ancestorLinesFor(indexOf(graph), ancRootId) : []),
+    [graph, ancRootId],
+  );
+  const activeAncValue = ancestorLineId && ancLines.some((l) => l.personId === ancestorLineId) ? ancestorLineId : '';
 
   return (
     <div className={cx(
@@ -131,6 +139,19 @@ export default function ViewPanel() {
           )}
 
           {showAnc && <DepthSlider label="Generations of ancestors" value={view.ancestorDepth} onChange={(v) => setView({ ancestorDepth: v })} allowAll />}
+          {showAnc && ancLines.length > 1 && (
+            <label className="block text-xs">
+              <span className="mb-1 block font-medium text-ink-2">Ancestor line</span>
+              <Select value={activeAncValue} onChange={(e) => setAncestorLine(e.target.value || null)}>
+                <option value="">All ancestor lines ({ancLines.length})</option>
+                {ancLines.map((l) => (
+                  <option key={l.personId} value={l.personId}>
+                    {graph?.people.find((p) => p.id === l.personId)?.n ?? 'Unknown'} ({l.role})
+                  </option>
+                ))}
+              </Select>
+            </label>
+          )}
           {showDesc && <DepthSlider label="Generations of descendants" value={view.descendantDepth} onChange={(v) => setView({ descendantDepth: v })} allowAll />}
 
           {view.mode !== 'focus' && view.chartKind === 'descendants' && (

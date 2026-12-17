@@ -43,6 +43,8 @@ export interface LayoutParams {
   branches?: boolean;
   /** Folded branches the user has expanded, keyed by `d:<id>` (descendants) or `a:<id>` (ancestors). */
   open?: ReadonlySet<string>;
+  /** Filter ancestors to a single grandparent line (person id of one of the focal person's grandparents). */
+  ancestorLineId?: string | null;
 }
 
 export interface LayoutNode {
@@ -64,6 +66,14 @@ export interface LayoutNode {
 
 /** The person a coloured branch starts from, for the legend. */
 export interface BranchRoot { branch: number; personId: string; up: boolean }
+
+/** One grandparent ancestor line for a focal person, in stable left-to-right palette order. */
+export interface AncestorLineOption {
+  personId: string;
+  parentId: string;
+  role: string;
+  branch: number;
+}
 
 export interface EdgeGroup { branch: number; start: number; end: number }
 
@@ -318,7 +328,11 @@ function countDescendants(ix: GraphIndex, pid: string, memo: Map<string, number>
 
 interface AncNode { id: string; gen: number; parents: AncNode[]; a: number; dup: boolean; more?: { key: string; count: number }; branch?: number }
 
-interface AncCtx { fold?: { condense: Condense; open: ReadonlySet<string> }; palette?: BranchPalette }
+interface AncCtx {
+  fold?: { condense: Condense; open: ReadonlySet<string> };
+  gpBranches?: ReadonlyMap<string, number>;
+  filter?: { parentId: string; grandparentId: string };
+}
 
 function orderedParents(ix: GraphIndex, f: GraphFamily, pid: string): string[] {
   const list = [f.h, f.w].filter((p): p is string => !!p && p !== pid && ix.people.has(p));
@@ -328,6 +342,33 @@ function orderedParents(ix: GraphIndex, f: GraphFamily, pid: string): string[] {
     if ((a === 'F' && b !== 'F') || (a !== 'M' && b === 'M')) return [list[1], list[0]];
   }
   return list;
+}
+
+/** Lists each grandparent ancestor line of `rootId` in male-left order with stable branch colour slots. */
+export function ancestorLinesFor(ix: GraphIndex, rootId: string | null): AncestorLineOption[] {
+  if (!rootId || !ix.people.has(rootId)) return [];
+  const pf = parentFamily(ix, rootId);
+  if (!pf) return [];
+  const out: AncestorLineOption[] = [];
+  let idx = 0;
+  for (const parent of orderedParents(ix, pf, rootId)) {
+    const pSex = ix.people.get(parent)?.x ?? 'U';
+    const side = pSex === 'M' ? 'Paternal' : pSex === 'F' ? 'Maternal' : '';
+    const gpf = parentFamily(ix, parent);
+    if (!gpf) continue;
+    for (const gp of orderedParents(ix, gpf, parent)) {
+      const gpSex = ix.people.get(gp)?.x ?? 'U';
+      const gpWord = gpSex === 'M' ? 'grandfather' : gpSex === 'F' ? 'grandmother' : 'grandparent';
+      out.push({
+        personId: gp,
+        parentId: parent,
+        role: side ? `${side} ${gpWord}` : 'Grandparent',
+        branch: idx % ANC_BRANCHES,
+      });
+      idx++;
+    }
+  }
+  return out;
 }
 
 function makeAnc(ix: GraphIndex, pid: string, gen: number, maxGen: number, seen: Set<string>, ac: AncCtx, forced = false, branch?: number): AncNode {
@@ -344,8 +385,12 @@ function makeAnc(ix: GraphIndex, pid: string, gen: number, maxGen: number, seen:
     } else if (f) {
       const whole = !!fold?.condense.openWhole && opened;
       for (const parent of orderedParents(ix, f, pid)) {
+        if (ac.filter) {
+          if (gen === 0 && parent !== ac.filter.parentId) continue;
+          if (gen === 1 && parent !== ac.filter.grandparentId) continue;
+        }
         // Grandparents start the coloured lines; everyone above them inherits.
-        const br = gen + 1 === 2 && ac.palette ? nextBranch(ac.palette, parent) : gen + 1 > 2 ? branch : undefined;
+        const br = gen + 1 === 2 ? ac.gpBranches?.get(parent) : gen + 1 > 2 ? branch : undefined;
         node.parents.push(makeAnc(ix, parent, gen + 1, maxGen, seen, ac, whole, br));
       }
     }
@@ -444,8 +489,21 @@ export function computeLayout(ix: GraphIndex, params: LayoutParams): Layout {
 
     if (params.ancestorDepth > 0) {
       const maxGen = params.ancestorDepth >= ALL_GENERATIONS ? 60 : params.ancestorDepth;
-      const apal: BranchPalette | undefined = params.branches ? { next: 0, roots: branchRoots, up: true } : undefined;
-      const anc = makeAnc(ix, rootId, 0, maxGen, new Set(), { fold: condense ? { condense, open } : undefined, palette: apal });
+      const ancLines = maxGen >= 2 ? ancestorLinesFor(ix, rootId) : [];
+      const activeLine = params.ancestorLineId ? ancLines.find((l) => l.personId === params.ancestorLineId) : undefined;
+      let gpBranches: Map<string, number> | undefined;
+      if (params.branches && ancLines.length) {
+        gpBranches = new Map();
+        for (const l of ancLines) {
+          gpBranches.set(l.personId, l.branch);
+          branchRoots.push({ branch: l.branch, personId: l.personId, up: true });
+        }
+      }
+      const anc = makeAnc(ix, rootId, 0, maxGen, new Set(), {
+        fold: condense ? { condense, open } : undefined,
+        gpBranches,
+        filter: activeLine ? { parentId: activeLine.parentId, grandparentId: activeLine.personId } : undefined,
+      });
       if (anc.parents.length) {
         const h = hierarchy(anc, (n) => n.parents);
         d3tree<AncNode>().nodeSize([1, 1]).separation(() => sa + gapSib)(h);

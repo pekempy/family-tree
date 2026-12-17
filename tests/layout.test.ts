@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ALL_GENERATIONS, autoRootFor, buildIndex, CARD_H, CARD_W, computeLayout, DEFAULT_CONDENSE, type Layout } from '../src/tree/layout';
+import { ALL_GENERATIONS, ancestorLinesFor, autoRootFor, buildIndex, CARD_H, CARD_W, computeLayout, DEFAULT_CONDENSE, type Layout } from '../src/tree/layout';
 import { syntheticGraph } from '../src/tree/synthetic';
 
 /** Cards that share a row (same y for vertical, same x for horizontal) must never overlap. */
@@ -177,6 +177,69 @@ describe('tree layout', () => {
       const xOf = (id: string) => layout.nodes[layout.byId.get(id)!].x;
       expect(xOf('dad')).toBeLessThan(xOf('mum'));
       expect(xOf('husband')).toBeLessThan(xOf('daughter'));
+    });
+  });
+
+  describe('single ancestor line filter', () => {
+    const family = buildIndex({
+      tree: { id: 't', name: 'Test' },
+      people: [
+        { id: 'me', n: 'Pete', g: 'Pete', s: 'Kemp', x: 'M' },
+        { id: 'dad', n: 'Dad', g: 'Dad', s: 'Kemp', x: 'M' },
+        { id: 'mum', n: 'Mum', g: 'Mum', s: 'Watson', x: 'F' },
+        { id: 'pgf', n: 'PGF', g: 'PGF', s: 'Kemp', x: 'M' },
+        { id: 'pgm', n: 'PGM', g: 'PGM', s: 'Smith', x: 'F' },
+        { id: 'mgf', n: 'MGF', g: 'MGF', s: 'Watson', x: 'M' },
+        { id: 'mgm', n: 'MGM', g: 'MGM', s: 'Brown', x: 'F' },
+        { id: 'pggf', n: 'PGGF', g: 'PGGF', s: 'Kemp', x: 'M' },
+        { id: 'mggf', n: 'MGGF', g: 'MGGF', s: 'Brown', x: 'M' },
+      ],
+      families: [
+        { id: 'f0', h: 'dad', w: 'mum', c: ['me'] },
+        { id: 'f1', h: 'pgf', w: 'pgm', c: ['dad'] },
+        { id: 'f2', h: 'mgf', w: 'mgm', c: ['mum'] },
+        { id: 'f3', h: 'pggf', c: ['pgf'] },
+        { id: 'f4', h: 'mggf', c: ['mgm'] },
+      ],
+    });
+
+    it('lists grandparent lines in male-left order with stable colours and roles', () => {
+      const lines = ancestorLinesFor(family, 'me');
+      expect(lines.map((l) => [l.personId, l.role, l.branch])).toEqual([
+        ['pgf', 'Paternal grandfather', 0],
+        ['pgm', 'Paternal grandmother', 1],
+        ['mgf', 'Maternal grandfather', 2],
+        ['mgm', 'Maternal grandmother', 3],
+      ]);
+    });
+
+    it('isolates a single grandparent ancestor line while keeping all 4 lines in the legend', () => {
+      const filtered = computeLayout(family, {
+        rootId: 'me',
+        ancestorDepth: 4,
+        descendantDepth: 0,
+        orientation: 'vertical',
+        branches: true,
+        ancestorLineId: 'mgm',
+      });
+      const shownIds = new Set(filtered.nodes.map((n) => n.id));
+      expect(shownIds).toEqual(new Set(['me', 'mum', 'mgm', 'mggf']));
+      // Stable colour slot for MGM (branch 3) and all 4 legend entries preserved
+      expect(filtered.nodes[filtered.byId.get('mgm')!].branch).toBe(3);
+      expect(filtered.nodes[filtered.byId.get('mggf')!].branch).toBe(3);
+      expect(filtered.branches.filter((b) => b.up).map((b) => b.personId)).toEqual(['pgf', 'pgm', 'mgf', 'mgm']);
+      expect(overlaps(filtered, 'x')).toBe(0);
+    });
+
+    it('ignores an ancestorLineId that does not belong to the focal person', () => {
+      const fallback = computeLayout(family, {
+        rootId: 'me',
+        ancestorDepth: 4,
+        descendantDepth: 0,
+        orientation: 'vertical',
+        ancestorLineId: 'nonexistent',
+      });
+      expect(fallback.nodes.length).toBe(9);
     });
   });
 });
