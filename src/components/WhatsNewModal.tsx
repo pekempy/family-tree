@@ -132,7 +132,7 @@ export default function WhatsNewModal() {
         ))}
       </div>
 
-      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-3 sm:p-4">
+      <div className="min-h-0 flex-auto overflow-y-auto overscroll-contain p-3 sm:p-4">
         {filtered.length === 0 ? (
           <p className="rounded-xl border border-line bg-surface-2/40 p-5 text-center text-sm text-ink-3">
             No matching updates in the last {RECENT_DAYS} days.

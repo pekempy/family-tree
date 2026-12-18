@@ -438,7 +438,7 @@ export default function DnaReportModal({
       closedby="any"
       aria-labelledby={titleId}
       onClose={onClose}
-      className="dna-dialog m-auto w-[min(96vw,56rem)] max-h-[92dvh] rounded-2xl border border-line bg-surface shadow-card sm:max-h-[88dvh]"
+      className="dna-dialog m-auto h-[min(88dvh,54rem)] w-[min(96vw,56rem)] rounded-2xl border border-line bg-surface shadow-card"
     >
       <header className="flex shrink-0 items-start justify-between gap-3 border-b border-line px-4 py-3 sm:px-5 sm:py-4">
         <div className="min-w-0">
@@ -490,7 +490,7 @@ export default function DnaReportModal({
         })}
       </div>
 
-      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-4 sm:px-5">
+      <div className="min-h-0 flex-auto overflow-y-auto overscroll-contain px-4 py-4 sm:px-5">
         {/* ------------------------------------------------------------ OVERVIEW & QC */}
         {tab === 'overview' && (
           <div role="tabpanel" aria-labelledby="dna-tab-overview" className="space-y-5">

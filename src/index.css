@@ -135,9 +135,11 @@ button, input, select, textarea { font: inherit; color: inherit; }
 dialog.dna-dialog {
   padding: 0;
   color: var(--c-ink);
-  background: transparent;
+  background: var(--c-surface);
   max-width: none;
-  max-height: none;
+  /* Cap the dialog at the viewport so the inner panel scrolls instead of the dialog overflowing off-screen. */
+  max-height: min(92dvh, calc(100dvh - 1.5rem));
+  overflow: hidden;
 }
 dialog.dna-dialog[open] {
   display: flex;
